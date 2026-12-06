@@ -1,8 +1,8 @@
 {
   "id": "kb030",
-  "title": "云安全攻击清单",
-  "description": "AK/SK、元数据、Bucket、容器仓库",
-  "detail": "1. 凭据来源：代码硬编码（.env/config.py）、构建产物、git 历史、元数据接口\n2. AK/SK 利用：aliyun（ossutil/aliyun cli 列资源）、aws（aws sts get-caller-identity 起手）、tencent（cos/云api）\n3. 元数据：169.254.169.254 各家路径（见 SSRF 条目），阿里云新 IMDS 需要 token（先取再查）\n4. Bucket：公有遍历、任意上传（put）、serverless 函数改写；URL 特征 *.oss-*.aliyuncs.com / *.cos.ap-*.myqcloud.com / *.s3.amazonaws.com\n5. 镜像仓库：harbor 未授权（/api/v2.0/），docker registry 5000 api 列镜像 → 层里挖凭据\n6. k8s：10250 kubelet 未授权 exec、dashboard、etcd 2379\n云题常见终点：读 RDS/对象存储里的 flag，或用凭据开机器拿元数据 flag。",
+  "title": "Cloud security assessment checklist",
+  "description": "Access keys, IMDS metadata, object storage buckets, and container registries",
+  "detail": "1. Credential discovery: hardcoded keys in .env/config.py, build artifacts, git history, IMDS\n2. Cloud CLI enumeration: aws sts get-caller-identity, IAM/S3/RDS enumeration\n3. Metadata endpoints: 169.254.169.254 (check IMDSv1 vs v2 token requirement)\n4. Object storage: public bucket listing, arbitrary PUT, serverless function overwrites\n5. Registries: unauth Harbor (/api/v2.0/), Docker Registry (:5000/v2/_catalog) -> extract secrets from layers\n6. Kubernetes: unauth kubelet (:10250), dashboards, etcd (:2379).",
   "commands": [
     "curl http://T:2375/version",
     "curl http://T:10250/runningpods/"
@@ -11,6 +11,6 @@
     "cloud",
     "cve"
   ],
-  "source": "经验/hacktricks-cloud",
+  "source": "field-notes",
   "created_at": "2026-10-15T14:14:38Z"
 }

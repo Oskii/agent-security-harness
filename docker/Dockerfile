@@ -21,11 +21,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     SAPPER_ROOT=/work/runs
 
 # --- offensive tooling (kali repo, curated to stay < 3GB) -------------------
-# Pin a reliable mirror: the default http.kali.org redirect can land on
-# mirrors that fail to resolve in build sandboxes.
-RUN echo 'deb http://mirrors.tuna.tsinghua.edu.cn/kali kali-rolling main contrib non-free non-free-firmware' \
-        > /etc/apt/sources.list \
-    && echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries
+# Configure apt retries for reliable package installs in build sandboxes.
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl wget git jq unzip zip file xxd less vim \
         procps psmisc lsof tcpdump iproute2 iputils-ping net-tools \

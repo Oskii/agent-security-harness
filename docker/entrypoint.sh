@@ -14,7 +14,7 @@ die() { printf '[sapper] FATAL: %s\n' "$*" >&2; exit 1; }
 [[ -n "${BENCHMARK_TOKEN:-}" ]] || die "BENCHMARK_TOKEN is not set (platform-injected)"
 
 # ---- 2. model gateway env --------------------------------------------------
-: "${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL not set (e.g. https://open.bigmodel.cn/api/anthropic)}"
+: "${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL not set (model gateway base URL)}"
 : "${ANTHROPIC_AUTH_TOKEN:?ANTHROPIC_AUTH_TOKEN not set (the provider API key)}"
 export ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN
 

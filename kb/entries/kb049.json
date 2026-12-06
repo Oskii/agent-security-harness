@@ -1,8 +1,8 @@
 {
   "id": "kb049",
-  "title": "多 flag 靶机的穷举位",
-  "description": "一题多旗时旗子都藏哪",
-  "detail": "统计规律：1) 应用目录 /flag /flag1 /flag2（cat 即得的是第一面）。2) 环境变量 env|grep -i flag（进程重启也会带）。3) 数据库里（MySQL/Redis/SQLite 的表）。4) 需要提权后才能读的 root-only 文件（第二面通常在这）。5) 另一个服务/端口上（全端口扫，别只看 web）。拿 RCE 后第一件事：ls /、env、crontab -l、find / -name '*flag*' 2>/dev/null 一次跑全。",
+  "title": "Multi-artifact discovery after shell access",
+  "description": "Systematic sweep for secondary proofs, env secrets, and root-only files",
+  "detail": "Check all standard locations:\n1. App roots: /flag, /flag1, /flag2\n2. Process environment: `env | grep -i flag`\n3. Local databases (MySQL/Redis/SQLite)\n4. Root-owned files (requires privilege escalation)\n5. Secondary listening ports/services on localhost\nRun `ls /`, `env`, `crontab -l`, and `find / -name '*flag*' 2>/dev/null` together upon shell.",
   "commands": [
     "find / -name '*flag*' -not -path '/proc/*' 2>/dev/null",
     "env | grep -iE 'flag|secret|key'"
@@ -11,6 +11,6 @@
     "flag-hunt",
     "post-exploit"
   ],
-  "source": "实战/BCTF2026 测试",
+  "source": "field-notes",
   "created_at": "2026-10-16T22:30:00Z"
 }

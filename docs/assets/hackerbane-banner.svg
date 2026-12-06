@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" fill="none" role="img" aria-labelledby="hb-banner-title hb-banner-desc">
-  <title id="hb-banner-title">Hackerbane Sapper-v2 — Autonomous Security Legion</title>
+  <title id="hb-banner-title">Hackerbane Agent Security Harness — Autonomous Security Legion</title>
   <desc id="hb-banner-desc">Multi-agent security orchestration harness with commander, worker swarm, and layered fact-intent graph.</desc>
   <defs>
     <radialGradient id="brass-glow" cx="18%" cy="15%" r="55%">
@@ -35,7 +35,7 @@
   </g>
 
   <!-- Headline -->
-  <text x="200" y="152" fill="#f7f8f8" font-family="Manrope, Segoe UI, system-ui, sans-serif" font-size="44" font-weight="700" letter-spacing="-1">Hackerbane Sapper</text>
+  <text x="200" y="152" fill="#f7f8f8" font-family="Manrope, Segoe UI, system-ui, sans-serif" font-size="42" font-weight="700" letter-spacing="-1">Agent Security Harness</text>
   <text x="200" y="188" fill="#a8b0bd" font-family="Manrope, Segoe UI, system-ui, sans-serif" font-size="19" font-weight="400">Autonomous security legion: AI commander, worker swarm, and layered fact-intent graph.</text>
 
   <!-- Bottom rule & pills -->
@@ -54,7 +54,7 @@
     <circle cx="430" cy="16" r="3.5" fill="#27a644"/>
     <text x="442" y="20" fill="#f7f8f8">AUTHORIZED AUDIT ONLY</text>
 
-    <rect x="640" y="0" width="164" height="32" rx="6" fill="#0f1011" stroke="#34343a"/>
-    <text x="722" y="20" text-anchor="middle" fill="#d4b46a">sapper-v2 core</text>
+    <rect x="640" y="0" width="224" height="32" rx="6" fill="#0f1011" stroke="#34343a"/>
+    <text x="752" y="20" text-anchor="middle" fill="#d4b46a">agent-security-harness</text>
   </g>
 </svg>

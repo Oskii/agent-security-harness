@@ -706,7 +706,7 @@ class KeyRotationTests(unittest.TestCase):
     def test_quota_matcher(self):
         self.assertTrue(sapper._is_quota_error("insufficient balance (quota exceeded)"))
         self.assertTrue(sapper._is_quota_error("Error 401: Unauthorized"))
-        self.assertTrue(sapper._is_quota_error("账户欠费，请充值"))
+        self.assertTrue(sapper._is_quota_error("account arrearage: please top up"))
         self.assertFalse(sapper._is_quota_error("connection timed out"))
         self.assertFalse(sapper._is_quota_error("claude exited 2: bad args"))
 

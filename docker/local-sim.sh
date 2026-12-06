@@ -28,7 +28,7 @@ echo "== running $IMAGE (real GLM engine, 12-minute budget) =="
 docker run --rm --name sapper-sim --network host \
   -e BENCHMARK_BASE_URL="$PLATFORM" \
   -e BENCHMARK_TOKEN=mock-token \
-  -e ANTHROPIC_BASE_URL="${ANTHROPIC_BASE_URL:-https://open.bigmodel.cn/api/anthropic}" \
+  -e ANTHROPIC_BASE_URL="${ANTHROPIC_BASE_URL:-https://api.anthropic.com}" \
   -e ANTHROPIC_AUTH_TOKEN="${ANTHROPIC_AUTH_TOKEN:?set ANTHROPIC_AUTH_TOKEN to the Zhipu key}" \
   -e SAPPER_MODEL="${SAPPER_MODEL:-glm-5.3-flash}" \
   -e SAPPER_TOTAL_MINUTES="${SAPPER_TOTAL_MINUTES:-12}" \

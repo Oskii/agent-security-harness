@@ -14,9 +14,8 @@ edges. Hackerbane Sapper is the security-engagement specialization of that idea:
 tracked. It replaces a full commander/executor stack (DB + API server + web
 UI + TUI) with **one JSON file per node + one Python CLI + prompt templates**.
 
-Maintained by [Hackerbane](https://hackerbane.com) on top of the `sapper-v2`
-engine (originally built for autonomous-pentest competitions) for security
-audits, penetration-testing engagements, and multi-step agentic workflows.
+Maintained by Hackerbane (`hackerbane.com`) on top of the `sapper`
+engine for security audits, penetration-testing engagements, and multi-step agentic workflows.
 
 ## What sapper adds over fgc (pentest surface)
 

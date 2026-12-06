@@ -4,7 +4,7 @@
 
 Sapper is the offensive fork of claude-fact-graph (fgc), specialized for
 autonomous-pentest competitions (3rd Tencent Cloud Intelligent Attack-Defense
-Challenge, main arena "Throne Protocol" / 王座协议, AI-KOH; online qualifier
+Challenge, main arena "Throne Protocol", AI-KOH; online qualifier
 2026-10-17/18 on TSecBench). Everything below is new on top of fgc 0.2.0.
 
 ### Brand & layout
@@ -277,9 +277,7 @@ git diff --check
   `sapper graph` raised `KeyError: 'description'`. The new reader warning and
   `sapper validate` behavior are covered by a regression test.
 - Python standard-library references consulted for the storage changes:
-  [`tempfile.mkstemp`](https://docs.python.org/3/library/tempfile.html#tempfile.mkstemp),
-  [`os.replace`](https://docs.python.org/3/library/os.html#os.replace), and
-  [`fcntl.flock`](https://docs.python.org/3/library/fcntl.html#fcntl.flock).
+  `tempfile.mkstemp`, `os.replace`, and `fcntl.flock`.
 
 ## 0.1.0
 

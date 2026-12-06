@@ -87,7 +87,7 @@ PYROT
   return 1
 }
 
-QUOTA_RE='insufficient|balance|quota|exceeded|billing|payment|401|[Uu]nauthorized|invalid.{0,12}[Aa][Pp][Ii].[Kk]ey|欠费|余额'
+QUOTA_RE='insufficient|balance|quota|exceeded|billing|payment|401|[Uu]nauthorized|invalid.{0,12}[Aa][Pp][Ii].[Kk]ey'
 
 # submit every recorded-unsubmitted flag fact in a challenge's graph
 finish_flags() {  # finish_flags <code>

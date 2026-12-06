@@ -176,10 +176,10 @@ PYROT
   return 1
 }
 
-QUOTA_RE='insufficient|balance|quota|exceeded|billing|payment|401|[Uu]nauthorized|invalid.{0,12}[Aa][Pp][Ii].[Kk]ey|欠费|余额'
+QUOTA_RE='insufficient|balance|quota|exceeded|billing|payment|401|[Uu]nauthorized|invalid.{0,12}[Aa][Pp][Ii].[Kk]ey'
 # transient rate limits look quota-ish but mean the key is FINE (live root
 # cause of the 17:36 storm: per-minute limits were misread as a dead key)
-RATELIMIT_RE='每分钟|分钟级|rate.?limit|too many requests|429|1302|1311|1305' 
+RATELIMIT_RE='rate.?limit|too many requests|429|1302|1311|1305'
 
 # submit every recorded-unsubmitted flag fact in a challenge's graph (verbatim)
 finish_flags() {  # finish_flags <code>
