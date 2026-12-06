@@ -3692,10 +3692,205 @@ def _load_view_template() -> str:
     return _VIEW_TEMPLATE
 
 
-def _render_static_html(store: Store) -> str:
+def _read_tail_lines(path: Path, max_bytes: int = 16384, max_lines: int = 60) -> list[str]:
+    """Read-only O(1) bounded tail of a log/channel file without locking."""
+    try:
+        size = path.stat().st_size
+        if size <= 0:
+            return []
+        with open(path, "rb") as fh:
+            if size > max_bytes:
+                fh.seek(size - max_bytes)
+                raw = fh.read()
+                # Drop partial leading line when seeking mid-file
+                nl = raw.find(b"\n")
+                if nl != -1:
+                    raw = raw[nl + 1:]
+            else:
+                raw = fh.read()
+        lines = [ln for ln in raw.decode("utf-8", errors="replace").splitlines() if ln.strip()]
+        return lines[-max_lines:]
+    except OSError:
+        return []
+
+
+def _read_deadline_epoch(root_dir: Path | None) -> float | None:
+    if root_dir is None:
+        return None
+    dl_file = root_dir / ".deadline"
+    try:
+        val = float(dl_file.read_text(encoding="utf-8").strip())
+        return val if val > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+def _read_pane_tiers(root_dir: Path | None) -> dict[str, dict[str, str]]:
+    """Read-only scan of <root>/pane-env/*.env written by commander worker.sh."""
+    if root_dir is None:
+        return {}
+    env_dir = root_dir / "pane-env"
+    if not env_dir.is_dir():
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    try:
+        for p in sorted(env_dir.glob("*.env")):
+            info: dict[str, str] = {}
+            try:
+                for ln in p.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if "=" in ln:
+                        k, v = ln.split("=", 1)
+                        if k in ("MODEL", "GW", "ENGINE"):
+                            info[k.lower()] = v.strip()
+            except OSError:
+                continue
+            if info:
+                out[p.stem] = info
+    except OSError:
+        pass
+    return out
+
+
+def _infer_campaign_root(store: Store, explicit_root: Path | None = None) -> Path | None:
+    if explicit_root is not None:
+        return explicit_root
+    # If store is <root>/<code>/.bane and <root> has .deadline or drive.log or pane-env, surface read-only telemetry
+    try:
+        cand = store.root.resolve().parent.parent
+        if any((cand / marker).exists() for marker in (".deadline", "drive.log", "pane-env")):
+            return cand
+    except OSError:
+        pass
+    return None
+
+
+def _build_view_payload(store: Store, campaign_root: Path | None = None) -> dict:
+    """Build read-only graph + sidecar telemetry payload without acquiring store.locked()."""
+    g = build_graph_view(store)
+    c_root = _infer_campaign_root(store, campaign_root)
+    g["telemetry"] = {
+        "channel_lines": _read_tail_lines(store.root / AI_CHANNEL_NAME, max_lines=60),
+        "supervisor_lines": _read_tail_lines(c_root / "drive.log", max_lines=50) if c_root else [],
+        "deadline_epoch": _read_deadline_epoch(c_root),
+        "pane_tiers": _read_pane_tiers(c_root),
+    }
+    return g
+
+
+def _discover_campaign_stores(campaign_root: Path) -> dict[str, Store]:
+    """Discover unique <root>/<code>/.bane stores (deduping -wN worker symlinks)."""
+    stores_by_real: dict[Path, tuple[str, Store]] = {}
+    if not campaign_root.is_dir():
+        return {}
+    try:
+        entries = sorted(campaign_root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return {}
+    for sub in entries:
+        if not sub.is_dir():
+            continue
+        bane_dir = sub / ".bane"
+        if not (bane_dir / "project.json").exists():
+            continue
+        try:
+            real = bane_dir.resolve()
+        except OSError:
+            continue
+        code = re.sub(r"-w\d+$", "", sub.name)
+        # Prefer primary dir name (without -wN suffix) when symlinks point to same .bane
+        if real not in stores_by_real or sub.name == code:
+            stores_by_real[real] = (code, Store(real))
+    return {code: st for code, st in sorted(stores_by_real.values(), key=lambda x: x[0])}
+
+
+def _campaign_mtime_etag(campaign_root: Path) -> str:
+    stores = _discover_campaign_stores(campaign_root)
+    parts = [f"{code}:{_store_mtime_etag(st, campaign_root)}" for code, st in stores.items()]
+    for extra in (".deadline", "drive.log"):
+        try:
+            s = (campaign_root / extra).stat()
+            parts.append(f"{extra}:{s.st_size}:{s.st_mtime_ns}")
+        except OSError:
+            pass
+    digest = "|".join(parts)
+    return f'W/"camp-{len(stores)}-{hash(digest) & 0xFFFFFFFFFFFF:x}"'
+
+
+def _build_campaign_payload(campaign_root: Path) -> dict:
+    stores = _discover_campaign_stores(campaign_root)
+    pane_tiers = _read_pane_tiers(campaign_root)
+    targets = []
+    for code, st in stores.items():
+        try:
+            gv = build_graph_view(st)
+        except Exception:
+            continue
+        proj = gv["project"]
+        facts = [f for f in gv["facts"] if f.get("id") != GOAL_ID]
+        kinds: dict[str, int] = {}
+        severities: dict[str, int] = {}
+        flags_rec = 0
+        flags_sub = 0
+        helps = 0
+        latest_iso = proj.get("created_at") or ""
+        for f in facts:
+            if (f.get("created_at") or "") > latest_iso:
+                latest_iso = f["created_at"]
+            k = f.get("kind") or "note"
+            kinds[k] = kinds.get(k, 0) + 1
+            d = f.get("data") or {}
+            if k in ("vuln", "finding"):
+                sev = str(d.get("severity") or "unspecified").lower()
+                severities[sev] = severities.get(sev, 0) + 1
+            if k == "flag":
+                f_st = str(d.get("status") or "recorded")
+                if f_st == "submitted":
+                    flags_sub += 1
+                else:
+                    flags_rec += 1
+            if k == "note" and "[HELP]" in (str(f.get("description", "")) + str(d)):
+                helps += 1
+        intents = gv["intents"]
+        open_i = [i for i in intents if i.get("to") is None]
+        claimed_i = [i for i in open_i if i.get("status") == "claimed"]
+        for i in intents:
+            for ts_key in ("created_at", "claimed_at", "concluded_at"):
+                ts = i.get(ts_key) or ""
+                if ts > latest_iso:
+                    latest_iso = ts
+        workers = sorted({str(i.get("worker")) for i in claimed_i if i.get("worker")})
+        targets.append({
+            "code": code,
+            "status": proj.get("status", "active"),
+            "goal": proj.get("goal", ""),
+            "facts_total": len(facts),
+            "kinds": kinds,
+            "severities": severities,
+            "intents": {
+                "open": len(open_i),
+                "claimed": len(claimed_i),
+                "done": len(intents) - len(open_i),
+            },
+            "workers": workers,
+            "flags_recorded": flags_rec,
+            "flags_submitted": flags_sub,
+            "helps": helps,
+            "hints": len(gv["hints"]),
+            "latest_at": latest_iso,
+        })
+    return {
+        "enabled": True,
+        "root": str(campaign_root),
+        "deadline_epoch": _read_deadline_epoch(campaign_root),
+        "pane_tiers": pane_tiers,
+        "targets": targets,
+    }
+
+
+def _render_static_html(store: Store, campaign_root: Path | None = None) -> str:
     """Inline the current graph into the HTML template as a snapshot."""
     tpl = _load_view_template()
-    g = build_graph_view(store)
+    g = _build_view_payload(store, campaign_root=campaign_root)
     # The JSON is embedded inside a <script>.  JSON escaping alone does not
     # prevent a fact containing `</script>` from terminating that script before
     # the browser parses it.  Escape HTML-significant characters while keeping
@@ -3717,17 +3912,30 @@ def _render_static_html(store: Store) -> str:
 
 
 def cmd_view(args) -> int:
-    store = Store(Path(args.store))
-    store.require()
+    campaign_root = Path(args.root).resolve() if getattr(args, "root", None) else None
+    if campaign_root is not None:
+        if not campaign_root.exists():
+            raise FGError(f"campaign root not found: {campaign_root}")
+        if args.serve:
+            stores = _discover_campaign_stores(campaign_root)
+            first_store = next(iter(stores.values()), Store(campaign_root / ".bane"))
+            return _view_serve(first_store, args, campaign_root=campaign_root)
+        stores = _discover_campaign_stores(campaign_root)
+        if not stores:
+            raise FGError(f"no <target>/.bane graphs found under {campaign_root}")
+        store = next(iter(stores.values()))
+    else:
+        store = Store(Path(args.store))
+        store.require()
 
     if args.serve:
         return _view_serve(store, args)
     if args.print:
-        sys.stdout.write(_render_static_html(store))
+        sys.stdout.write(_render_static_html(store, campaign_root=campaign_root))
         return 0
     # default: write a snapshot file next to .bane and tell the user where it is
     out = Path(args.out) if args.out else (store.root.parent / "bane-graph.html")
-    out.write_text(_render_static_html(store), encoding="utf-8")
+    out.write_text(_render_static_html(store, campaign_root=campaign_root), encoding="utf-8")
     # try to open it in the default browser (best-effort, non-fatal)
     opened = _try_open(out)
     print(f"wrote {out}")
@@ -3755,11 +3963,123 @@ def _try_open(path: Path) -> bool:
         return False
 
 
-def _view_serve(store: Store, args) -> int:
-    """Serve a live HTML view + a JSON poll endpoint via stdlib http.server."""
+def _store_mtime_etag(store: Store, campaign_root: Path | None = None) -> str:
+    """Fast O(entries) stat-only fingerprint of .bane/ + sidecar logs without locking."""
+    count = 0
+    total_size = 0
+    max_ns = 0
+    sidecars = [store.project_file, store.root / AI_CHANNEL_NAME]
+    c_root = _infer_campaign_root(store, campaign_root)
+    if c_root is not None:
+        sidecars.extend([c_root / ".deadline", c_root / "drive.log"])
+    for sf in sidecars:
+        try:
+            st = sf.stat()
+            count += 1
+            total_size += st.st_size
+            if st.st_mtime_ns > max_ns:
+                max_ns = st.st_mtime_ns
+        except OSError:
+            pass
+    for d in (store.facts_dir, store.intents_dir, store.hints_dir):
+        try:
+            with os.scandir(d) as it:
+                for entry in it:
+                    if entry.name.endswith(".json"):
+                        st = entry.stat()
+                        count += 1
+                        total_size += st.st_size
+                        if st.st_mtime_ns > max_ns:
+                            max_ns = st.st_mtime_ns
+        except OSError:
+            pass
+    return f'W/"{count}-{total_size}-{max_ns}"'
+
+
+def _peek_payload(store: Store, campaign_root: Path | None, target_param: str | None, lines_param: int) -> dict:
+    """Strictly read-only on-demand tmux pane discovery and terminal capture."""
+    lines_cap = max(10, min(300, lines_param))
+    try:
+        discovered = _tmux_discover()
+    except FGError as exc:
+        return {"available": False, "reason": str(exc), "panes": [], "output": ""}
+
+    peers_map: dict[str, str] = {}
+    try:
+        pdata = _load_peers(store)
+        for name, cfg in (pdata.get("peers") or {}).items():
+            if isinstance(cfg, dict) and isinstance(cfg.get("target"), str):
+                peers_map[cfg["target"]] = name
+    except FGError:
+        pass
+
+    c_root = _infer_campaign_root(store, campaign_root)
+    pane_tiers = _read_pane_tiers(c_root)
+    panes = []
+    allowed_targets: set[str] = set()
+    for row in discovered:
+        tgt = row["target"]
+        allowed_targets.add(tgt)
+        win = row.get("window", "")
+        tier = pane_tiers.get(win) or {}
+        panes.append({
+            "target": tgt,
+            "session": row.get("session", ""),
+            "window": win,
+            "pane": row.get("pane", ""),
+            "command": row.get("command", ""),
+            "title": row.get("title", ""),
+            "peer_name": peers_map.get(tgt, ""),
+            "model": tier.get("model", ""),
+            "engine": tier.get("engine", ""),
+        })
+
+    if not target_param:
+        return {"available": True, "panes": panes, "output": ""}
+
+    # Allow lookup by exact tmux target OR window name OR peer_name from the discovered list
+    resolved_target = None
+    if target_param in allowed_targets:
+        resolved_target = target_param
+    else:
+        for p in panes:
+            if target_param in (p["window"], p["peer_name"]):
+                resolved_target = p["target"]
+                break
+    if not resolved_target:
+        return {
+            "available": True,
+            "panes": panes,
+            "target": target_param,
+            "error": f"pane {target_param!r} not found among active tmux panes",
+            "output": "",
+        }
+    try:
+        out = _capture_tmux(resolved_target, lines_cap)
+        return {
+            "available": True,
+            "panes": panes,
+            "target": resolved_target,
+            "lines": lines_cap,
+            "captured_at": now_iso(),
+            "output": out,
+        }
+    except FGError as exc:
+        return {
+            "available": True,
+            "panes": panes,
+            "target": resolved_target,
+            "error": str(exc),
+            "output": "",
+        }
+
+
+def _view_serve(store: Store, args, campaign_root: Path | None = None) -> int:
+    """Serve a strictly read-only live HTML view + ETag-cached JSON endpoints."""
     import http.server
     import socketserver
     import threading
+    import urllib.parse
 
     host = args.host
     port = args.port
@@ -3769,37 +4089,128 @@ def _view_serve(store: Store, args) -> int:
     import secrets
     token = secrets.token_hex(12)
     poll_path = f"/__bane_graph__/{token}.json"
+    campaign_path = f"/__bane_campaign__/{token}.json"
+    peek_path = f"/__bane_peek__/{token}.json"
+    cache_lock = threading.Lock()
+    graph_cache: dict[str, tuple[str, bytes]] = {}
+    campaign_cache: dict[str, object] = {"etag": "", "body": b""}
+
+    def _resolve_target_store(target_code: str | None) -> Store:
+        if campaign_root is None:
+            return store
+        stores = _discover_campaign_stores(campaign_root)
+        if target_code and target_code in stores:
+            return stores[target_code]
+        if stores:
+            return next(iter(stores.values()))
+        return store
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):  # silence default logging
             pass
 
+        def _send_json_bytes(self, body: bytes, status: int = 200, etag: str | None = None) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            if etag:
+                self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_GET(self):
-            if self.path.split("?")[0] == poll_path:
+            parsed_url = urllib.parse.urlsplit(self.path)
+            route = parsed_url.path
+            qs = urllib.parse.parse_qs(parsed_url.query)
+
+            if route == poll_path:
+                target_code = (qs.get("target") or [None])[0]
+                cache_key = target_code or "__default__"
                 try:
-                    with store.locked():
-                        g = build_graph_view(store)
+                    t_store = _resolve_target_store(target_code)
+                    if not t_store.project_file.exists():
+                        empty_payload = {
+                            "project": {"id": "waiting", "origin": "", "goal": "Waiting for campaign targets...", "status": "active"},
+                            "facts": [], "intents": [], "open_intents": [], "done_intents": [], "hints": [],
+                            "telemetry": {
+                                "channel_lines": [],
+                                "supervisor_lines": _read_tail_lines(campaign_root / "drive.log", max_lines=50) if campaign_root else [],
+                                "deadline_epoch": _read_deadline_epoch(campaign_root),
+                                "pane_tiers": _read_pane_tiers(campaign_root),
+                            },
+                        }
+                        self._send_json_bytes(json.dumps(empty_payload).encode("utf-8"))
+                        return
+                    etag = _store_mtime_etag(t_store, campaign_root)
+                    inm = self.headers.get("If-None-Match")
+                    with cache_lock:
+                        prev = graph_cache.get(cache_key)
+                        if inm and prev and inm == etag and prev[0] == etag:
+                            self.send_response(304)
+                            self.send_header("ETag", etag)
+                            self.send_header("Cache-Control", "no-cache")
+                            self.end_headers()
+                            return
+                        if not prev or prev[0] != etag:
+                            g = _build_view_payload(t_store, campaign_root=campaign_root)
+                            body = json.dumps(g, ensure_ascii=False).encode("utf-8")
+                            graph_cache[cache_key] = (etag, body)
+                        else:
+                            body = prev[1]
                 except Exception as exc:
-                    body = json.dumps({"error": str(exc)}).encode("utf-8")
-                    self.send_response(500)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
+                    self._send_json_bytes(json.dumps({"error": str(exc)}).encode("utf-8"), status=500)
                     return
-                body = json.dumps(g, ensure_ascii=False).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                # No CORS header — same-origin only. The bundled page is served
-                # from the same host:port, so it doesn't need cross-origin reads.
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                self._send_json_bytes(body, status=200, etag=etag)
                 return
-            if self.path == "/" or self.path == "/index.html":
+
+            if route == campaign_path:
+                if campaign_root is None:
+                    self._send_json_bytes(b'{"enabled":false,"targets":[]}')
+                    return
+                try:
+                    c_etag = _campaign_mtime_etag(campaign_root)
+                    inm = self.headers.get("If-None-Match")
+                    with cache_lock:
+                        if inm and inm == c_etag and campaign_cache["etag"] == c_etag:
+                            self.send_response(304)
+                            self.send_header("ETag", c_etag)
+                            self.send_header("Cache-Control", "no-cache")
+                            self.end_headers()
+                            return
+                        if campaign_cache["etag"] != c_etag:
+                            cp = _build_campaign_payload(campaign_root)
+                            campaign_cache["body"] = json.dumps(cp, ensure_ascii=False).encode("utf-8")
+                            campaign_cache["etag"] = c_etag
+                        c_body = campaign_cache["body"]  # type: ignore[assignment]
+                except Exception as exc:
+                    self._send_json_bytes(json.dumps({"error": str(exc)}).encode("utf-8"), status=500)
+                    return
+                self._send_json_bytes(c_body, status=200, etag=c_etag)
+                return
+
+            if route == peek_path:
+                target_param = (qs.get("target") or [None])[0]
+                target_graph = (qs.get("graph") or [None])[0]
+                try:
+                    lines_n = int((qs.get("lines") or ["100"])[0])
+                except ValueError:
+                    lines_n = 100
+                t_store = _resolve_target_store(target_graph)
+                payload = _peek_payload(t_store, campaign_root, target_param, lines_n)
+                self._send_json_bytes(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                return
+
+            if route == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+                return
+
+            if route == "/" or route == "/index.html":
                 tpl = _load_view_template()
-                tpl = tpl.replace('"__POLL_URL__"', f'"{poll_path}"')
+                tpl = tpl.replace('"__POLL_URL__"', f'"{poll_path}"', 1)
+                tpl = tpl.replace('"__CAMPAIGN_URL__"', f'"{campaign_path}"' if campaign_root is not None else '""', 1)
+                tpl = tpl.replace('"__PEEK_URL__"', f'"{peek_path}"', 1)
                 body = tpl.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -4754,6 +5165,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument("--out", default=None, help="output html path (static mode)")
     sp.add_argument("--serve", action="store_true", help="serve a live auto-refreshing page")
+    sp.add_argument("--root", default=None,
+                    help="campaign directory containing multiple <target>/.bane graphs (War Board mode)")
     sp.add_argument("--host", default="127.0.0.1")
     sp.add_argument("--port", type=int, default=8765)
     sp.add_argument("--print", action="store_true", help="print the static html to stdout")
@@ -4909,7 +5322,209 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out", default=None, help="write report to file instead of stdout")
     sp.set_defaults(func=cmd_report)
 
+    sp = sub.add_parser(
+        "watch",
+        help="read-only live terminal dashboard for watching active workers and frontier progress",
+    )
+    sp.add_argument("--root", default=None,
+                    help="campaign directory containing multiple <target>/.bane graphs")
+    sp.add_argument("--interval", type=float, default=2.0,
+                    help="refresh interval in seconds (default 2.0)")
+    sp.add_argument("--once", action="store_true",
+                    help="print a single dashboard frame and exit")
+    sp.set_defaults(func=cmd_watch)
+
     return p
+
+
+def _format_duration_short(seconds: float) -> str:
+    s = max(0, int(seconds))
+    if s < 60:
+        return f"{s}s"
+    m, rem = divmod(s, 60)
+    if m < 60:
+        return f"{m}m{rem:02d}s"
+    h, m = divmod(m, 60)
+    return f"{h}h{m:02d}m"
+
+
+def render_watch_screen(store: Store | None = None, campaign_root: Path | None = None) -> str:
+    """Render a strictly read-only text dashboard frame without locking."""
+    now_str = datetime.now().strftime("%H:%M:%S")
+    lines: list[str] = []
+
+    if campaign_root is not None:
+        cp = _build_campaign_payload(campaign_root)
+        targets = cp["targets"]
+        dl = cp.get("deadline_epoch")
+        dl_txt = f"  deadline={_format_duration_short(dl - time.time())}" if dl else ""
+        total_working = sum(t["intents"]["claimed"] for t in targets)
+        total_flags = sum(t["flags_submitted"] for t in targets)
+        lines.append(
+            f"=== HACKERBANE WATCH [WAR BOARD]  {now_str}  targets={len(targets)}  "
+            f"working={total_working}  flags_sub={total_flags}{dl_txt} ==="
+        )
+        lines.append("")
+        hdr = f"{'TARGET':<16} {'STATUS':<10} {'FACTS':>5} {'VULN/FIND':>9} {'WORK/OPEN':>9} {'FLAGS(s/r)':>10}  WORKERS"
+        lines.append(hdr)
+        lines.append("-" * len(hdr))
+        if not targets:
+            lines.append("(no <target>/.bane graphs discovered yet)")
+        for t in targets:
+            vf = t["kinds"].get("vuln", 0) + t["kinds"].get("finding", 0)
+            wo = f"{t['intents']['claimed']}/{t['intents']['open']}"
+            fl = f"{t['flags_submitted']}/{t['flags_recorded']}"
+            wk = ", ".join(t["workers"]) if t["workers"] else "-"
+            mark = "!" if t.get("helps") else " "
+            lines.append(
+                f"{(mark + t['code'])[:16]:<16} {t['status'][:10]:<10} {t['facts_total']:>5} "
+                f"{vf:>9} {wo:>9} {fl:>10}  {wk}"
+            )
+        sup = _read_tail_lines(campaign_root / "drive.log", max_lines=6)
+        if sup:
+            lines.extend(["", "--- Supervisor / Watchdog Tail ---"])
+            lines.extend(f"  {ln}" for ln in sup)
+        return "\n".join(lines)
+
+    assert store is not None
+    gv = _build_view_payload(store)
+    proj = gv["project"]
+    facts = [f for f in gv["facts"] if f.get("id") != GOAL_ID]
+    intents = gv["intents"]
+    open_i = [i for i in intents if i.get("to") is None]
+    claimed_i = [i for i in open_i if i.get("status") == "claimed"]
+    findings = [f for f in facts if f.get("kind") in ("vuln", "finding")]
+    flags = [f for f in facts if f.get("kind") == "flag"]
+    dl = (gv.get("telemetry") or {}).get("deadline_epoch")
+    dl_txt = f" | budget={_format_duration_short(dl - time.time())}" if dl else ""
+
+    lines.append(
+        f"=== HACKERBANE WATCH  {now_str}  status={proj.get('status','active').upper()}  "
+        f"working={len(claimed_i)}  open={len(open_i)}  facts={len(facts)}  "
+        f"findings={len(findings)}  flags={len(flags)}{dl_txt} ==="
+    )
+    lines.append(f"Goal: {proj.get('goal', '')}")
+    lines.append("")
+
+    lines.append("--- Active Workers (Claimed Intents) ---")
+    if not claimed_i:
+        lines.append("  (none actively claimed right now)")
+    else:
+        for i in claimed_i:
+            age = ""
+            ts = i.get("claimed_at") or i.get("created_at")
+            if ts:
+                try:
+                    dt = datetime.fromisoformat(ts[:-1] + "+00:00" if ts.endswith("Z") else ts)
+                    if dt.tzinfo is None:
+                        dt = dt.astimezone()
+                    age = f" [{_format_duration_short(time.time() - dt.timestamp())}]"
+                except ValueError:
+                    pass
+            lines.append(
+                f"  * {i['id']}  worker={i.get('worker') or '?'}{age}  "
+                f"{_scrub_inline(i.get('title') or i['description'])[:68]}"
+            )
+
+    ready_open = [i for i in frontier(store, graph_view=gv) if i.get("status") != "claimed"]
+    lines.append("")
+    lines.append(f"--- Open Frontier ({len(ready_open)} ready) ---")
+    for i in ready_open[:8]:
+        gate = " [CONFIRM]" if i.get("requires_confirmation") and not i.get("confirmed_at") else ""
+        lines.append(f"  - {i['id']} (from {','.join(i['from'])}){gate}: {_scrub_inline(i.get('title') or i['description'])[:64]}")
+    if len(ready_open) > 8:
+        lines.append(f"  ... +{len(ready_open) - 8} more open intents")
+
+    lines.append("")
+    lines.append("--- Recent Facts & Findings ---")
+    for f in list(reversed(facts))[:8]:
+        d = f.get("data") or {}
+        ver = " [UNVERIFIED]" if d.get("verification") == "failed" else ""
+        sev = f" [{str(d['severity']).upper()}]" if d.get("severity") else ""
+        k = f"<{f['kind']}>" if f.get("kind") else "<fact>"
+        lines.append(f"  {f['id']} {k}{sev}{ver}: {_scrub_inline(f.get('title') or f['description'])[:64]}")
+
+    chan = (gv.get("telemetry") or {}).get("channel_lines") or []
+    if chan:
+        lines.append("")
+        lines.append("--- Peer Comms Tail (ai-channel) ---")
+        for ln in chan[-4:]:
+            lines.append(f"  {ln[:92]}")
+
+    return "\n".join(lines)
+
+
+def cmd_watch(args) -> int:
+    """Strictly read-only live terminal watcher (curses TUI with plain fallback)."""
+    interval = max(0.25, float(getattr(args, "interval", 2.0) or 2.0))
+    campaign_root = Path(args.root).resolve() if getattr(args, "root", None) else None
+    store: Store | None = None
+    if campaign_root is not None:
+        if not campaign_root.exists():
+            raise FGError(f"campaign root not found: {campaign_root}")
+    else:
+        store = Store(Path(args.store))
+        store.require()
+
+    if getattr(args, "once", False) or not sys.stdout.isatty():
+        print(render_watch_screen(store=store, campaign_root=campaign_root))
+        return 0
+
+    try:
+        import curses
+
+        def _curses_loop(stdscr) -> None:
+            curses.curs_set(0)
+            stdscr.nodelay(True)
+            scroll = 0
+            last_draw = 0.0
+            frame_lines: list[str] = []
+            while True:
+                now = time.time()
+                if now - last_draw >= interval or not frame_lines:
+                    frame_lines = render_watch_screen(store=store, campaign_root=campaign_root).splitlines()
+                    last_draw = now
+                    stdscr.erase()
+                    h, w = stdscr.getmaxyx()
+                    max_scroll = max(0, len(frame_lines) - max(1, h - 1))
+                    scroll = min(scroll, max_scroll)
+                    visible = frame_lines[scroll: scroll + max(1, h - 1)]
+                    for row_idx, ln in enumerate(visible):
+                        try:
+                            stdscr.addnstr(row_idx, 0, ln, max(1, w - 1))
+                        except curses.error:
+                            pass
+                    footer = f"[q] quit  [j/k] scroll ({scroll}/{max_scroll})  [r] refresh  (read-only observer)"
+                    try:
+                        stdscr.addnstr(h - 1, 0, footer, max(1, w - 1), curses.A_REVERSE)
+                    except curses.error:
+                        pass
+                    stdscr.refresh()
+                ch = stdscr.getch()
+                if ch in (ord("q"), ord("Q"), 27):
+                    break
+                if ch in (ord("j"), curses.KEY_DOWN):
+                    scroll += 1
+                    last_draw = 0.0
+                elif ch in (ord("k"), curses.KEY_UP):
+                    scroll = max(0, scroll - 1)
+                    last_draw = 0.0
+                elif ch in (ord("r"), ord("R")):
+                    last_draw = 0.0
+                else:
+                    time.sleep(0.08)
+
+        curses.wrapper(_curses_loop)
+        return 0
+    except Exception:
+        # Clean ANSI loop fallback when TERM lacks terminfo
+        try:
+            while True:
+                sys.stdout.write("\033[2J\033[H" + render_watch_screen(store=store, campaign_root=campaign_root) + "\n")
+                sys.stdout.flush()
+                time.sleep(interval)
+        except KeyboardInterrupt:
+            return 0
 
 
 def render_report_markdown(store: Store) -> str:

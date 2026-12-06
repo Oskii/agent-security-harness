@@ -1097,5 +1097,251 @@ class AuditRegressionTests(unittest.TestCase):
         self.assertEqual(self.store.load_project()["status"], "completed")
 
 
+class Phase1VisualViewTests(unittest.TestCase):
+    """Verify Phase 1 visual server is 100% lock-free, ETag-cached, and non-blocking."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.store = bane.Store(self.root / ".bane")
+        self.store.init("visual", "observe agents with zero interference")
+        bane._VIEW_TEMPLATE = None  # ensure fresh template load
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_view_serve_etag_304_and_zero_lock_contention(self):
+        import fcntl
+        import re
+        import socket
+        import threading
+        import time
+        import urllib.error
+        import urllib.request
+
+        f1 = self.store.add_fact("Open port 443", "scout", title="HTTPS listener", kind="service", data={"port": "443"})
+        self.store.add_intent([f1["id"]], "Probe TLS and endpoints", "commander", title="Probe /api")
+        self.store.add_intent([f1["id"]], "Check certificate SANs", "commander", title="Cert SANs")
+
+        # Grab a free ephemeral port
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+
+        args = type("Args", (), {"host": "127.0.0.1", "port": port, "serve": True})()
+        started_server = {}
+
+        import socketserver
+        orig_tcp = socketserver.ThreadingTCPServer
+
+        class CapturingServer(orig_tcp):
+            allow_reuse_address = True
+            daemon_threads = True
+
+            def __init__(self, *a, **kw):
+                super().__init__(*a, **kw)
+                started_server["httpd"] = self
+
+        with mock.patch.object(bane, "_try_open_url"), \
+             mock.patch("socketserver.ThreadingTCPServer", CapturingServer):
+            t = threading.Thread(target=bane._view_serve, args=(self.store, args), daemon=True)
+            t.start()
+            for _ in range(50):
+                if "httpd" in started_server:
+                    break
+                time.sleep(0.02)
+            self.assertIn("httpd", started_server)
+
+            try:
+                # 1) Fetch HTML shell and extract baked poll URL
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as resp:
+                    html = resp.read().decode("utf-8")
+                m = re.search(r'const POLL_URL = "(/__bane_graph__/[a-f0-9]+\.json)"', html)
+                self.assertIsNotNone(m)
+                poll_url = f"http://127.0.0.1:{port}{m.group(1)}"
+
+                # 2) Hold an exclusive write lock on .bane/.lock (simulating an active agent write)
+                #    and verify _view_serve STILL responds immediately without blocking!
+                lock_fh = open(self.store.lock_file, "a+", encoding="utf-8")
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try:
+                    with urllib.request.urlopen(poll_url, timeout=2) as r1:
+                        self.assertEqual(r1.status, 200)
+                        etag1 = r1.headers.get("ETag")
+                        self.assertTrue(etag1)
+                        g1 = json.loads(r1.read().decode("utf-8"))
+                        self.assertEqual(len(g1["open_intents"]), 2)
+
+                    # 3) Poll again with If-None-Match -> must return 304 with ZERO build_graph_view calls
+                    with mock.patch.object(bane, "build_graph_view", side_effect=AssertionError("must not rebuild on 304")):
+                        req = urllib.request.Request(poll_url, headers={"If-None-Match": etag1})
+                        with self.assertRaises(urllib.error.HTTPError) as ctx:
+                            urllib.request.urlopen(req, timeout=2)
+                        self.assertEqual(ctx.exception.code, 304)
+                finally:
+                    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+                    lock_fh.close()
+
+                # 4) Mutate graph -> ETag updates and returns 200 immediately
+                self.store.add_fact("TLS cert exposes staging host", "scout", kind="finding", data={"severity": "medium"})
+                req2 = urllib.request.Request(poll_url, headers={"If-None-Match": etag1})
+                with urllib.request.urlopen(req2, timeout=2) as r2:
+                    self.assertEqual(r2.status, 200)
+                    etag2 = r2.headers.get("ETag")
+                    self.assertNotEqual(etag1, etag2)
+                    g2 = json.loads(r2.read().decode("utf-8"))
+                    self.assertEqual(len(g2["facts"]), 3)  # goal + 2 facts
+            finally:
+                started_server["httpd"].shutdown()
+                t.join(timeout=2)
+
+    def test_campaign_warboard_peek_endpoint_and_strict_readonly(self):
+        import re
+        import socket
+        import socketserver
+        import threading
+        import time
+        import urllib.error
+        import urllib.request
+
+        runs = self.root / "runs"
+        s1 = bane.Store(runs / "c01" / ".bane")
+        s1.init("c01", "solve web auth")
+        f1 = s1.add_fact("Admin panel at /admin", "scout", kind="finding", data={"severity": "high"})
+        it1 = s1.add_intent([f1["id"]], "Test token bypass", "commander", title="Token bypass")
+        s1.claim_intent(it1["id"], "c01")
+
+        s2 = bane.Store(runs / "c02" / ".bane")
+        s2.init("c02", "solve crypto")
+        s2.add_fact("flag{solved_c02}", "scout", kind="flag", data={"value": "flag{solved_c02}", "status": "submitted"})
+
+        # Symlinked worker dir (-w2) must be deduplicated in campaign War Board
+        (runs / "c01-w2").mkdir(parents=True)
+        (runs / "c01-w2" / ".bane").symlink_to(runs / "c01" / ".bane")
+
+        # Sidecar telemetry files (.deadline, drive.log, pane-env)
+        (runs / ".deadline").write_text(str(time.time() + 3600), encoding="utf-8")
+        (runs / "drive.log").write_text("[watch] heartbeat alive=2/8\n", encoding="utf-8")
+        (runs / "pane-env").mkdir()
+        (runs / "pane-env" / "c01.env").write_text("MODEL=sonnet-flash\nENGINE=claude\n", encoding="utf-8")
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+
+        args = type("Args", (), {"host": "127.0.0.1", "port": port, "serve": True, "root": str(runs)})()
+        started = {}
+        orig_tcp = socketserver.ThreadingTCPServer
+
+        class CapturingServer(orig_tcp):
+            allow_reuse_address = True
+            daemon_threads = True
+
+            def __init__(self, *a, **kw):
+                super().__init__(*a, **kw)
+                started["httpd"] = self
+
+        fake_panes = [{
+            "target": "bane-cmd:1.0", "session": "bane-cmd", "window": "c01",
+            "pane": "0", "command": "claude", "title": "worker", "active": True,
+        }]
+
+        with mock.patch.object(bane, "_try_open_url"), \
+             mock.patch("socketserver.ThreadingTCPServer", CapturingServer), \
+             mock.patch.object(bane, "_tmux_discover", return_value=fake_panes), \
+             mock.patch.object(bane, "_capture_tmux", return_value="\x1b[32m[+] 200 OK\x1b[0m\n") as cap_mock:
+            t = threading.Thread(
+                target=bane._view_serve, args=(s1, args), kwargs={"campaign_root": runs}, daemon=True
+            )
+            t.start()
+            for _ in range(50):
+                if "httpd" in started:
+                    break
+                time.sleep(0.02)
+            self.assertIn("httpd", started)
+
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as resp:
+                    html = resp.read().decode("utf-8")
+                m_poll = re.search(r'const POLL_URL = "(/__bane_graph__/[a-f0-9]+\.json)"', html)
+                m_camp = re.search(r'const CAMPAIGN_URL = "(/__bane_campaign__/[a-f0-9]+\.json)"', html)
+                m_peek = re.search(r'const PEEK_URL = "(/__bane_peek__/[a-f0-9]+\.json)"', html)
+                self.assertIsNotNone(m_poll)
+                self.assertIsNotNone(m_camp)
+                self.assertIsNotNone(m_peek)
+
+                # 1) War Board lists c01 and c02 (deduping c01-w2) and supports ETag/304
+                camp_url = f"http://127.0.0.1:{port}{m_camp.group(1)}"
+                with urllib.request.urlopen(camp_url, timeout=2) as rc:
+                    c_etag = rc.headers.get("ETag")
+                    cp = json.loads(rc.read().decode("utf-8"))
+                self.assertTrue(cp["enabled"])
+                self.assertEqual([x["code"] for x in cp["targets"]], ["c01", "c02"])
+                self.assertEqual(cp["targets"][0]["intents"]["claimed"], 1)
+                self.assertEqual(cp["targets"][1]["flags_submitted"], 1)
+
+                req_304 = urllib.request.Request(camp_url, headers={"If-None-Match": c_etag})
+                with self.assertRaises(urllib.error.HTTPError) as ctx304:
+                    urllib.request.urlopen(req_304, timeout=2)
+                self.assertEqual(ctx304.exception.code, 304)
+
+                # 2) Per-target ?target=c02 switches the graph cleanly
+                poll_c02 = f"http://127.0.0.1:{port}{m_poll.group(1)}?target=c02"
+                with urllib.request.urlopen(poll_c02, timeout=2) as rg2:
+                    g_c02 = json.loads(rg2.read().decode("utf-8"))
+                self.assertEqual(g_c02["project"]["goal"], "solve crypto")
+                self.assertTrue(g_c02["telemetry"]["supervisor_lines"])
+
+                # 3) On-demand Peek validates target against discovered panes (rejects unknown targets!)
+                self.assertEqual(cap_mock.call_count, 0)  # zero calls until peek is explicitly requested
+                peek_ok = f"http://127.0.0.1:{port}{m_peek.group(1)}?target=c01&lines=80"
+                with urllib.request.urlopen(peek_ok, timeout=2) as rp:
+                    pk = json.loads(rp.read().decode("utf-8"))
+                self.assertEqual(pk["target"], "bane-cmd:1.0")
+                self.assertIn("200 OK", pk["output"])
+                self.assertEqual(cap_mock.call_count, 1)
+
+                peek_bad = f"http://127.0.0.1:{port}{m_peek.group(1)}?target=-L%20evil"
+                with urllib.request.urlopen(peek_bad, timeout=2) as rbad:
+                    pk_bad = json.loads(rbad.read().decode("utf-8"))
+                self.assertIn("not found", pk_bad["error"])
+                self.assertEqual(cap_mock.call_count, 1)  # never passed unknown target to tmux
+
+                # 4) Strictly read-only: POST requests are unsupported (501)
+                post_req = urllib.request.Request(camp_url, data=b"{}", method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as post_ctx:
+                    urllib.request.urlopen(post_req, timeout=2)
+                self.assertEqual(post_ctx.exception.code, 501)
+            finally:
+                started["httpd"].shutdown()
+                t.join(timeout=2)
+
+    def test_bane_watch_single_and_campaign_snapshots(self):
+        f1 = self.store.add_fact("Exposed /metrics", "scout", title="Metrics leak", kind="finding", data={"severity": "medium"})
+        it = self.store.add_intent([f1["id"]], "Inspect Prometheus labels", "commander", title="Check labels")
+        self.store.claim_intent(it["id"], "scout-1")
+        (self.store.root / "ai-channel.txt").write_text("[22:00][scout-1] metrics scraped\n", encoding="utf-8")
+
+        parser = bane.build_parser()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = bane.cmd_watch(parser.parse_args(["--store", str(self.store.root), "watch", "--once"]))
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("HACKERBANE WATCH", out)
+        self.assertIn("scout-1", out)
+        self.assertIn("Metrics leak", out)
+        self.assertIn("metrics scraped", out)
+
+        runs = self.root / "watch_runs"
+        bane.Store(runs / "t01" / ".bane").init("t01", "audit target 1")
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            rc2 = bane.cmd_watch(parser.parse_args(["watch", "--root", str(runs), "--once"]))
+        self.assertEqual(rc2, 0)
+        self.assertIn("WAR BOARD", buf2.getvalue())
+        self.assertIn("t01", buf2.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
