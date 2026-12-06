@@ -2,7 +2,7 @@
   "id": "kb044",
   "title": "Post-compromise environment & honeypot checks",
   "description": "Inspect running processes, recent files, and defensive monitors upon access",
-  "detail": "First 3 minutes after shell access:\n1. ps aux / tasklist: identify monitoring agents or honeypot processes\n2. history / last / w: check prior sessions and active peers\n3. Cron/scheduled tasks: /etc/cron*, crontab -l, atq\n4. Network connections: netstat -antp / ss -tulpn\n5. Recent modifications: find / -mmin -60 -type f 2>/dev/null\n6. Never disrupt platform monitoring daemons; flag suspected decoys via `sapper hint`.",
+  "detail": "First 3 minutes after shell access:\n1. ps aux / tasklist: identify monitoring agents or honeypot processes\n2. history / last / w: check prior sessions and active peers\n3. Cron/scheduled tasks: /etc/cron*, crontab -l, atq\n4. Network connections: netstat -antp / ss -tulpn\n5. Recent modifications: find / -mmin -60 -type f 2>/dev/null\n6. Never disrupt platform monitoring daemons; flag suspected decoys via `bane hint`.",
   "commands": [
     "ps aux | head -30",
     "last | head",

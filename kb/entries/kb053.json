@@ -2,7 +2,7 @@
   "id": "kb053",
   "title": "Effective nuclei scanning workflow",
   "description": "Targeted, rate-limited template scanning to avoid target crashes",
-  "detail": "1. Initial high/critical pass: `nuclei -u T -severity critical,high -rl 20 -c 30`\n2. Targeted tags: `-tags log4j,spring,exposure,misconfig`\n3. Use offline built-in templates when air-gapped\n4. Always rate-limit (`-rl 20`) and exclude dos/fuzz templates to avoid crashing targets\n5. Record confirmed hits immediately with `sapper fact -k vuln -d cve=...`.",
+  "detail": "1. Initial high/critical pass: `nuclei -u T -severity critical,high -rl 20 -c 30`\n2. Targeted tags: `-tags log4j,spring,exposure,misconfig`\n3. Use offline built-in templates when air-gapped\n4. Always rate-limit (`-rl 20`) and exclude dos/fuzz templates to avoid crashing targets\n5. Record confirmed hits immediately with `bane fact -k vuln -d cve=...`.",
   "commands": [
     "nuclei -u http://T -severity critical,high -rl 20 -c 30",
     "nuclei -u http://T -tags exposure,misconfig -rl 20"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-arena — TSecBench (Tencent Cloud) benchmark-platform client for sapper.
+arena — TSecBench (Tencent Cloud) benchmark-platform client for bane.
 
 Implements the official player-facing Challenges API exactly as documented in
 the `tsec-benchmark` SDK (doc/SDK_API.md) and its source:
@@ -75,7 +75,7 @@ class ArenaClient:
     @classmethod
     def load(cls, store_root: Path | None = None) -> "ArenaClient":
         """Resolve config: env vars (hosted-mode injection) first, then an
-        optional arena.json override in the graph's .sapper/ dir.
+        optional arena.json override in the graph's .bane/ dir.
 
         env: BENCHMARK_BASE_URL, BENCHMARK_TOKEN (platform-injected)
         file: {"base_url": ..., "token": "ENV:VAR" | "literal", "timeout": N}
@@ -106,7 +106,7 @@ class ArenaClient:
         if not base_url:
             raise ArenaError(
                 "no arena base_url — set BENCHMARK_BASE_URL (the platform injects "
-                "it in hosted mode) or write .sapper/arena.json"
+                "it in hosted mode) or write .bane/arena.json"
             )
         return cls(base_url, token, timeout)
 

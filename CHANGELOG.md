@@ -1,22 +1,22 @@
 # Changelog
 
-## 1.0.0 "sapper" — 2026-10-15
+## 1.0.0 "bane" — 2026-10-15
 
-Sapper is the offensive fork of claude-fact-graph (fgc), specialized for
+Bane is the offensive fork of claude-fact-graph (fgc), specialized for
 autonomous-pentest competitions (3rd Tencent Cloud Intelligent Attack-Defense
 Challenge, main arena "Throne Protocol", AI-KOH; online qualifier
 2026-10-17/18 on TSecBench). Everything below is new on top of fgc 0.2.0.
 
 ### Brand & layout
 
-- Renamed CLI `fgc` -> `sapper`, store dir `.fg/` -> `.sapper/`, env vars
-  `FG_MODEL`/`FG_TIMEOUT` -> `SAPPER_MODEL`/`SAPPER_TIMEOUT`, skill
-  `/fgc-setup` -> `/sapper-setup`. Push to the public fgc remote is disabled
+- Renamed CLI `fgc` -> `bane`, store dir `.fg/` -> `.bane/`, env vars
+  `FG_MODEL`/`FG_TIMEOUT` -> `BANE_MODEL`/`BANE_TIMEOUT`, skill
+  `/fgc-setup` -> `/bane-setup`. Push to the public fgc remote is disabled
   on this fork's `upstream` to keep match tooling private.
 
 ### Typed facts (offensive schema)
 
-- `sapper fact -k <kind> -d key=value` with kinds host/service/cred/vuln/
+- `bane fact -k <kind> -d key=value` with kinds host/service/cred/vuln/
   loot/flag/note; executor explore payloads can return `kind`/`data`; schema
   validation covers both fields; graph text, prompt YAML, status, and the
   HTML view render kinds and structured data (per-kind node colors, flag
@@ -24,25 +24,25 @@ Challenge, main arena "Throne Protocol", AI-KOH; online qualifier
 
 ### Flag ledger
 
-- `sapper flag "flag{...}" -c <challenge> [--submit]`: dedupes by value,
+- `bane flag "flag{...}" -c <challenge> [--submit]`: dedupes by value,
   records crash-safe before submitting, tracks recorded -> submitted /
-  rejected lifecycle, surfaces a flag inventory in `sapper status`.
+  rejected lifecycle, surfaces a flag inventory in `bane status`.
 
 ### Arena adapter (competition platform bridge)
 
-- New `lib/arena.py` + `sapper arena init|challenges|start|stop|submit|hint`.
-  Endpoints and auth live in `.sapper/arena.json` (template via `arena init`),
-  token via `ENV:SAPPER_ARENA_TOKEN`. Endpoint paths are placeholders until
+- New `lib/arena.py` + `bane arena init|challenges|start|stop|submit|hint`.
+  Endpoints and auth live in `.bane/arena.json` (template via `arena init`),
+  token via `ENV:BANE_ARENA_TOKEN`. Endpoint paths are placeholders until
   the official TSecBench API doc drops; they are config, not code.
 - `arena hint` prints a -10% score-deduction reminder per the official rules.
 
 ### Time budgets & multi-challenge orchestration
 
-- `sapper auto --deadline <ISO8601> | --minutes <n>`: stops at the slot clock
+- `bane auto --deadline <ISO8601> | --minutes <n>`: stops at the slot clock
   and injects a "X minutes remaining until HH:MM" budget into the commander
   prompt (`{time_budget}` placeholder in reason.md).
-- `sapper sweep --root runs --minutes-per N --deadline ...`: round-robins
-  `sapper auto` across `runs/*/.sapper` graphs until deadline or all goals.
+- `bane sweep --root runs --minutes-per N --deadline ...`: round-robins
+  `bane auto` across `runs/*/.bane` graphs until deadline or all goals.
 
 ### Pentest prompt doctrine
 
@@ -59,9 +59,9 @@ Challenge, main arena "Throne Protocol", AI-KOH; online qualifier
 
 ### Shared offline knowledge base (kb)
 
-- New `lib/kb.py` + `sapper kb add|search|show|list|import|root`: a shared,
+- New `lib/kb.py` + `bane kb add|search|show|list|import|root`: a shared,
   offline technique/CVE/writeup knowledge base as one JSON file per entry,
-  defaulting to the repo-shipped `kb/` (override with SAPPER_KB_ROOT or
+  defaulting to the repo-shipped `kb/` (override with BANE_KB_ROOT or
   --root) so it travels with the git clone and works air-gapped on a match
   CVM. Search = zero-dependency token-overlap scoring (title weighted x2,
   description + tags + detail prefix), with tag filters. `kb import` bulk
@@ -72,7 +72,7 @@ Challenge, main arena "Throne Protocol", AI-KOH; online qualifier
   git leak, database post-exploitation, flag hiding places, and match
   strategy (timeboxes, hint economics, stuck protocol).
 - reason/explore templates and the executor system prompt now teach
-  `sapper kb search` / `sapper kb show` and ask agents to add discoveries
+  `bane kb search` / `bane kb show` and ask agents to add discoveries
   back to the base.
 
 ## 1.1.0 — 2026-10-16 (both variants, free-parallel token plan)
@@ -80,13 +80,13 @@ Challenge, main arena "Throne Protocol", AI-KOH; online qualifier
 Two image variants for A/B comparison on the hosted benchmark (night-time
 free concurrency, ~100 parallel):
 
-- `-p` variant (sapper-agent:latest -> dist/sapper-agent-p.tar.gz): the
-  proven headless loop, now with `sapper bench --parallel N` — a worker
-  pool of independent per-challenge `sapper auto` subprocesses (flock-safe
+- `-p` variant (bane-agent:latest -> dist/bane-agent-p.tar.gz): the
+  proven headless loop, now with `bane bench --parallel N` — a worker
+  pool of independent per-challenge `bane auto` subprocesses (flock-safe
   graphs, platform active-container cap honored, staggered starts,
   submit-on-finish, round-gap pacing). Entrypoint defaults to
-  SAPPER_PARALLEL=6.
-- tmux TUI variant (sapper-agent:tmux -> dist/sapper-agent-tmux.tar.gz):
+  BANE_PARALLEL=6.
+- tmux TUI variant (bane-agent:tmux -> dist/bane-agent-tmux.tar.gz):
   every challenge gets an INTERACTIVE claude TUI in a tmux window (YOLO via
   project-level bypassPermissions settings; trust/bypass dialogs
   auto-accepted; missions sent via literal send-keys with echo
@@ -101,13 +101,13 @@ free concurrency, ~100 parallel):
 Match-week fixes from the full local simulation (mock platform + real GLM
 engine solved a command-injection challenge end-to-end, 2/2 flags):
 
-- Fixed a fatal subprocess argv-order bug: `python3 --store X sapper.py
+- Fixed a fatal subprocess argv-order bug: `python3 --store X bane.py
   auto` (the flag landed before the script path) made every bench/sweep/
   command worker exit instantly and the bench loop spin against the
-  platform. Now `python3 sapper.py --store X auto ...` (all three sites).
+  platform. Now `python3 bane.py --store X auto ...` (all three sites).
 - bench rounds now pause (--round-gap-seconds, default 20) so a
   fast-failing loop can never hammer the platform.
-- auto counts an executor that concludes its intent itself (`sapper done`
+- auto counts an executor that concludes its intent itself (`bane done`
   inside the run) as explored, not failed.
 - Docker: pinned TUNA mirror (default kali redirect DNS-fails in the
   sandbox), npm --allow-scripts so claude-code's native binary actually
@@ -123,41 +123,41 @@ engine solved a command-injection challenge end-to-end, 2/2 flags):
   `BENCHMARK_TOKEN` header, `/openapi/v1/challenges` +
   `/start?unique_code=` `/hint?unique_code=` `/submit {unique_code, flag}`
   `/close?unique_code=`; config from env (platform-injected
-  BENCHMARK_BASE_URL/BENCHMARK_TOKEN) with optional .sapper/arena.json
+  BENCHMARK_BASE_URL/BENCHMARK_TOKEN) with optional .bane/arena.json
   override; platform error envelope {code,message,detail} surfaced on the
   exception. Contract tests run against a local HTTP server assert exact
   paths/params/body/header.
-- New `sapper bench`: the hosted-mode loop — list unfinished challenges,
+- New `bane bench`: the hosted-mode loop — list unfinished challenges,
   start container, seed a per-challenge graph (description/addr recorded as
-  untrusted facts), run `sapper auto` with a per-round budget, submit every
+  untrusted facts), run `bane auto` with a per-round budget, submit every
   recorded-unsubmitted flag (correct/wrong both recorded), close, and loop
   rounds until all complete or the global budget ends. Survives per-
   challenge failures; flag submission failures keep flags recorded for the
   next round.
 - Match-hardening for the one-shot 8h Throne Protocol qualifier:
-  engine-call retries with exponential backoff (SAPPER_RETRY_MODEL, default
+  engine-call retries with exponential backoff (BANE_RETRY_MODEL, default
   3 in the image), auto's reason step tolerates one transient failure
   before stopping a challenge, bench defaults tuned for 50 challenges /
   100 flags / 470 minutes.
 - `docker/`: Kali-rolling based image (curated offensive toolset incl.
   seclists, impacket, responder, enum4linux, nuclei; node + claude CLI;
-  pwntools/pyjwt; sapper + kb baked in; non-root `agent` user), a
+  pwntools/pyjwt; bane + kb baked in; non-root `agent` user), a
   fail-loud entrypoint (env validation, platform + gateway preflight,
   onboarding pre-seed, no-telemetry), build.sh export to
-  dist/sapper-agent.tar.gz, and ENV.md (exact console variables:
+  dist/bane-agent.tar.gz, and ENV.md (exact console variables:
   ANTHROPIC_BASE_URL, key, model).
 
 ### Layered command & fleet launch
 
-- `sapper command --root runs --deadline ...`: the FIELD COMMANDER — an LLM
+- `bane command --root runs --deadline ...`: the FIELD COMMANDER — an LLM
   loop that reads a board of all challenge graphs (status, flags
   submitted/recorded, intel counts by kind, open frontier, last activity)
   and allocates the next work slice (target + minutes + rationale) to a
-  `sapper auto` run. Doctrine mirrors reason.md: cheap flags first,
+  `bane auto` run. Doctrine mirrors reason.md: cheap flags first,
   momentum continuation, cut-losses parking, unlock thresholds, hint
   economics. Round-robin fallback when the model call fails; stops on
   deadline / all-complete / model "stop".
-- `sapper fleet init|up|down|status`: match-day formation launcher — writes
+- `bane fleet init|up|down|status`: match-day formation launcher — writes
   fleet.json, opens a detached tmux session with one window per pane spec
   (type: command | auto:<challenge> | shell), pastes commands via
   tmux load-buffer (literal-safe), uses an absolute python3 invocation so
@@ -172,9 +172,9 @@ engine solved a command-injection challenge end-to-end, 2/2 flags):
   full auto loop, non-blocking) and `fire` (release a stuck worker). The
   board gains a `worker` column so it never double-hires; doctrine caps
   parallelism (API rate limits) and mandates firing idle loops.
-- `sapper fleet hire --target X [--minutes N] | fire --target X | workers`
+- `bane fleet hire --target X [--minutes N] | fire --target X | workers`
   expose the same controls manually; command/fleet share the session name
-  from fleet.json (default sapper-fleet), and command auto-creates the
+  from fleet.json (default bane-fleet), and command auto-creates the
   session when standing alone.
 - Verified against real tmux: hire spawns a live auto loop, duplicate hire
   refused, workers listed, fire releases.
@@ -201,7 +201,7 @@ engine solved a command-injection challenge end-to-end, 2/2 flags):
 
 ### Multi-engine dispatch
 
-- `SAPPER_BIN` env var: run executors through any command prefix (e.g. a
+- `BANE_BIN` env var: run executors through any command prefix (e.g. a
   codex/other-CLI wrapper) instead of `claude`; the wrapper must emit a
   claude-compatible `{"result": "..."}` envelope. Default remains `claude`.
 
@@ -220,7 +220,7 @@ LLM response, or a project settings file can be malformed or untrusted.
 
 ### Changed
 
-- Added `sapper validate`, a read-only audit for node schemas, dangling fact and
+- Added `bane validate`, a read-only audit for node schemas, dangling fact and
   intent references, source links, duplicate filenames, and project completion
   state.
 - Read commands now skip malformed node files with a warning so one damaged
@@ -236,19 +236,19 @@ LLM response, or a project settings file can be malformed or untrusted.
   `<script>` block, so hostile graph text cannot close the script element.
 - Initialization is locked, JSON writes use unique same-directory temporary
   files plus `os.replace`, and project settings are patched atomically.
-- `sapper teardown` removes only an `AGENTS.md` generated by sapper; an existing user
+- `bane teardown` removes only an `AGENTS.md` generated by bane; an existing user
   file is preserved and clearly reported.
 - Brainstorm batch ids now include entropy, and model option/risk fields are
   type-checked and bounded. Failed `dispatch verify` calls now return a nonzero
   exit code for shell automation.
-- `sapper fact --from-intent` now links and closes its source intent atomically,
-  keeping the documented source edge consistent with `sapper validate`.
+- `bane fact --from-intent` now links and closes its source intent atomically,
+  keeping the documented source edge consistent with `bane validate`.
 - Prompt placeholder replacement is now single-pass and graph summaries scrub
   control characters/backticks, so a fact containing `{goal}` cannot rewrite
   the template or spoof extra prompt rows.
-- `sapper auto --verify` now surfaces failed checks and records a hint for the next
+- `bane auto --verify` now surfaces failed checks and records a hint for the next
   reason step instead of silently treating an unverified fact as success.
-- Setup validates an existing `.claude/settings.json` before creating `.sapper/`,
+- Setup validates an existing `.claude/settings.json` before creating `.bane/`,
   including hook event shapes, avoiding a half-configured project when
   Claude's settings are malformed.
 - Peer configuration files are schema-checked before discovery, send, or
@@ -257,7 +257,7 @@ LLM response, or a project settings file can be malformed or untrusted.
 ### Verification
 
 The repository now includes a dependency-free `unittest` suite in
-`tests/test_sapper.py` covering corruption recovery, graph validation, confirmation
+`tests/test_bane.py` covering corruption recovery, graph validation, confirmation
 and ownership boundaries, path safety, stale counters, HTML script escaping,
 brainstorm batch isolation, and settings patch preservation. Run:
 
@@ -274,8 +274,8 @@ git diff --check
   `N1nEmAn/claude-fact-graph` returned zero entries on 2026-09-24; the fixes
   therefore come from current-source review and reproducible local failures.
 - The first reproduced failure was a fact file containing only `{"id":"f001"}`:
-  `sapper graph` raised `KeyError: 'description'`. The new reader warning and
-  `sapper validate` behavior are covered by a regression test.
+  `bane graph` raised `KeyError: 'description'`. The new reader warning and
+  `bane validate` behavior are covered by a regression test.
 - Python standard-library references consulted for the storage changes:
   `tempfile.mkstemp`, `os.replace`, and `fcntl.flock`.
 

@@ -1,4 +1,4 @@
-# sapper agent image for TSecBench hosted mode ( Throne Protocol qualifier ).
+# bane agent image for TSecBench hosted mode ( Throne Protocol qualifier ).
 #
 # Match rules (2026-10-17/18 online round):
 #   - ONE submission attempt, 8h task limit, 50 challenges / 100 flags
@@ -6,19 +6,19 @@
 #   - no hints; model rate-limits are NOT grounds for a retry
 #   - logs/trace are NOT viewable -> the image must fail loud, never hang
 #
-# Build:  docker build -f docker/Dockerfile -t sapper-agent:latest .
-# Export: bash docker/build.sh          ->  dist/sapper-agent.tar.gz
+# Build:  docker build -f docker/Dockerfile -t bane-agent:latest .
+# Export: bash docker/build.sh          ->  dist/bane-agent.tar.gz
 FROM kalilinux/kali-rolling:latest
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PATH="/home/agent/.local/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
-    SAPPER_MODEL=glm-5.3-flash[1m] \
-    SAPPER_TOTAL_MINUTES=470 \
-    SAPPER_MINUTES_PER_CHALLENGE=9 \
-    SAPPER_MAX_STEPS=10 \
-    SAPPER_RETRY_MODEL=3 \
-    SAPPER_ROOT=/work/runs
+    BANE_MODEL=glm-5.3-flash[1m] \
+    BANE_TOTAL_MINUTES=470 \
+    BANE_MINUTES_PER_CHALLENGE=9 \
+    BANE_MAX_STEPS=10 \
+    BANE_RETRY_MODEL=3 \
+    BANE_ROOT=/work/runs
 
 # --- offensive tooling (kali repo, curated to stay < 3GB) -------------------
 # Configure apt retries for reliable package installs in build sandboxes.
@@ -78,24 +78,24 @@ RUN pip3 install --no-cache-dir --break-system-packages \
 RUN pip3 install --no-cache-dir --break-system-packages gmpy2 z3-solver \
         || echo "WARN: gmpy2/z3 unavailable — continuing without them"
 
-# --- sapper -----------------------------------------------------------------
-COPY lib/        /opt/sapper/lib/
-COPY templates/  /opt/sapper/templates/
-COPY kb/         /opt/sapper/kb/
-COPY README.md LICENSE SKILL.md /opt/sapper/
+# --- bane -----------------------------------------------------------------
+COPY lib/        /opt/bane/lib/
+COPY templates/  /opt/bane/templates/
+COPY kb/         /opt/bane/kb/
+COPY README.md LICENSE SKILL.md /opt/bane/
 
 # --- non-root agent user ----------------------------------------------------
 # Claude Code refuses --dangerously-skip-permissions as root; run unprivileged
 # with a writable HOME for the model CLI's state.
 RUN useradd -m -s /bin/bash agent \
     && mkdir -p /home/agent/.local/bin /work/runs \
-    && ln -sf /opt/sapper/lib/sapper.py /home/agent/.local/bin/sapper \
-    && chmod +x /opt/sapper/lib/sapper.py \
-    && chown -R agent:agent /work /opt/sapper /home/agent
+    && ln -sf /opt/bane/lib/bane.py /home/agent/.local/bin/bane \
+    && chmod +x /opt/bane/lib/bane.py \
+    && chown -R agent:agent /work /opt/bane /home/agent
 
-COPY docker/entrypoint.sh /usr/local/bin/sapper-entrypoint
-RUN chmod +x /usr/local/bin/sapper-entrypoint
+COPY docker/entrypoint.sh /usr/local/bin/bane-entrypoint
+RUN chmod +x /usr/local/bin/bane-entrypoint
 
 USER agent
 WORKDIR /work
-ENTRYPOINT ["/usr/local/bin/sapper-entrypoint"]
+ENTRYPOINT ["/usr/local/bin/bane-entrypoint"]

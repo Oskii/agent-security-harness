@@ -2,7 +2,7 @@
   "id": "kb025",
   "title": "Arena workflow & hosted evaluation lifecycle",
   "description": "Challenge lifecycle, rate limits, and automated bridge integration",
-  "detail": "Typical hosted evaluation flow:\n1. Fetch challenge inventory, start/stop target instances, check hints, and submit flags via arena API\n2. Align `.sapper/arena.json` endpoints and `SAPPER_ARENA_TOKEN` before campaign start\n3. Validate end-to-end start -> graph -> submit -> close on a test target\n4. Note hint penalties and strict submission rate limits.",
+  "detail": "Typical hosted evaluation flow:\n1. Fetch challenge inventory, start/stop target instances, check hints, and submit flags via arena API\n2. Align `.bane/arena.json` endpoints and `BANE_ARENA_TOKEN` before campaign start\n3. Validate end-to-end start -> graph -> submit -> close on a test target\n4. Note hint penalties and strict submission rate limits.",
   "commands": [],
   "tags": [
     "meta",

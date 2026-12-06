@@ -2,7 +2,7 @@
   "id": "kb022",
   "title": "Context management & anti-bloat compilers",
   "description": "Structured brief compilation and externalized graph memory",
-  "detail": "Avoid letting executing agents dump unbounded prose notes into their own working context:\n1. Compile recon data and target specs into concise, layered briefs before execution\n2. Offload detailed logs/evidence to an external store rather than re-injecting full histories\n3. On retry/handover, summarize verified chains so successors resume from the frontier\nIn sapper: facts store concise gists, `doc` holds heavy evidence out-of-band, and `recall` retrieves relevant prior work on demand.",
+  "detail": "Avoid letting executing agents dump unbounded prose notes into their own working context:\n1. Compile recon data and target specs into concise, layered briefs before execution\n2. Offload detailed logs/evidence to an external store rather than re-injecting full histories\n3. On retry/handover, summarize verified chains so successors resume from the frontier\nIn bane: facts store concise gists, `doc` holds heavy evidence out-of-band, and `recall` retrieves relevant prior work on demand.",
   "commands": [],
   "tags": [
     "meta",

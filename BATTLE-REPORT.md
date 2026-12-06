@@ -37,7 +37,7 @@
 ## Phase 7: Endgame Reconciliation (18:39 – 20:03)
 
 - **Timeline**: No new targets were opened late in the window; the final 40 minutes focused on residual artifacts and unsubmitted facts, lifting the score from 76.04 to 80.18 (+4.14).
-- **Mechanism**: Endgame discipline — stop opening low-probability targets near deadline, audit `.sapper/` graphs for unsubmitted findings, close active target instances, and write final campaign notes.
+- **Mechanism**: Endgame discipline — stop opening low-probability targets near deadline, audit `.bane/` graphs for unsubmitted findings, close active target instances, and write final campaign notes.
 
 ---
 

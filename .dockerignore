@@ -3,6 +3,6 @@ dist
 tests
 *.pyc
 __pycache__
-.sapper
+.bane
 runs
 fleet.json
