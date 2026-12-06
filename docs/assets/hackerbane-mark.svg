@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="hb-mark-title">
+  <title id="hb-mark-title">Hackerbane</title>
+  <rect width="64" height="64" fill="#010102"/>
+  <rect x="4" y="4" width="56" height="56" stroke="#34343a" stroke-width="2"/>
+  <rect x="16" y="14" width="7" height="36" fill="#f7f8f8"/>
+  <rect x="41" y="14" width="7" height="36" fill="#f7f8f8"/>
+  <rect x="12" y="31" width="40" height="2" fill="#f7f8f8"/>
+  <rect x="24" y="16" width="2" height="16" fill="#d4b46a"/>
+</svg>

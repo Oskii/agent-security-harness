@@ -1,25 +1,14 @@
-# sapper-v2 — 自主渗透军团
+# Hackerbane Sapper (`sapper-v2`) — 自主安全军团
 
-<p align="center"><img src="docs/assets/banner.jpg" alt="sapper-v2 — 女娲测试：AI 猿人第一次仰望星空（80.18/100 初赛冠军）" width="860"></p>
+<p align="center"><img src="docs/assets/hackerbane-banner.svg" alt="Hackerbane Sapper — 自主安全军团" width="900"></p>
 
-> 第三届腾讯云智能攻防挑战赛线上赛**冠军**（634 支队伍 · 80.18/100 · 8 小时全程无人值守）·
-> GeekCon 2026 AI 挑战赛**一等奖**
+> **Hackerbane 多 Agent 安全编排框架** —— AI 指挥官、并行执行蜂群与分层事实-意图图谱（`title` / `summary` / `evidence doc`）。
 >
-> 同样的 85 面 flag，比第二名快 25 秒——而我们只烧了 **10 亿 token**，第二名烧了 45 亿。
->
-> **这是 AI 猿人第一次仰望星空。**
-
-📖 **[设计原理详解（公众号长文）](https://mp.weixin.qq.com/s/nibHYWmDTf6TkNhPhtvFdw)**——女娲测试、三能力基座、18 版迭代、涌现行为、示踪剂提案的完整阐述。
+> **官网**：[hackerbane.com](https://hackerbane.com) · **联系**：[hello@hackerbane.com](mailto:hello@hackerbane.com) · **安全披露**：[security@hackerbane.com](mailto:security@hackerbane.com)
 
 [English](README.md) | **中文**
 
-**⚠️ 仅限授权安全测试用途——见 [DISCLAIMER.md](DISCLAIMER.md)。**
-
-## 60 秒认识 sapper
-
-https://github.com/user-attachments/assets/f300280a-4597-40a3-b036-8f235fbee00e
-
-🎬 英文版：[English intro](https://github.com/user-attachments/assets/1560dc0c-2c92-42b8-a42f-698848fb5878)
+**⚠️ 仅限授权安全测试与审计用途——见 [DISCLAIMER.md](DISCLAIMER.md)。**
 
 ## 先说清楚：这是什么
 
@@ -184,32 +173,8 @@ docker load < sapper-v18-mixed.tar.gz
 
 我们提出**示踪剂（taggant）**机制的构想：在开源渗透 harness 中强耦合地嵌入标记——合法渗透时无害（IP/用户名泄露无所谓），非法渗透时信息会泄露给**受害者**、支撑溯源。敌手假设（高手拆解、栽赃）需要密码学层面的设计，这需要社区共建——我们能力有限，欢迎一起做，并可能在后续版本中尝试加入。
 
-## 社区
+## 七、归属与许可
 
-作者在 [**LINUX DO**](https://linux.do) 社区获得成长，特此致谢。
-
-[![LINUX DO](https://img.shields.io/badge/LINUX.DO-社区-1E9FFF?style=flat-square)](https://linux.do)
-
-## Star 轨迹
-
-<p align="center">
-  <a href="https://star-history.com/#N1nEmAn/sapper-v2&Date">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=N1nEmAn/sapper-v2&type=Date" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=N1nEmAn/sapper-v2&type=Date" width="640" />
-    </picture>
-  </a>
-</p>
-
-## 八、路线图与致谢
-
-- **示踪剂共建**：去中心化签名 / 多通道冗余标记 / 防守方零密钥验证——欢迎 issue 讨论
-- **更多场景**：女娲基座不限于渗透。办公、研究、任何长周期协作场景，都值得在其上迭代——**接下来的仰望，由各位完成。**
-
-致谢：感谢 [淚笑的 Cairn](https://github.com/oritera/Cairn)——在"怎么给 AI 记历史"这个问题上，他们的做法给了我们很好的启发；感谢 TSecBench 与 GeekCon 提供的战场。
-
-<p align="center"><img src="docs/assets/ape-stargazing.jpg" alt="AI 猿人第一次仰望星空" width="480"></p>
-
-**作者**：N1nEmAn · 未知聚变实验室（VarFusion Lab）｜公众号：未知聚变
-
-**License**：MIT（附加 [DISCLAIMER.md](DISCLAIMER.md)）
+- **维护方**：[Hackerbane](https://hackerbane.com)（[hello@hackerbane.com](mailto:hello@hackerbane.com) · [security@hackerbane.com](mailto:security@hackerbane.com)）
+- **上游起源**：基于 N1nEmAn / 未知聚变实验室（VarFusion Lab）开源的 [`N1nEmAn/sapper-v2`](https://github.com/N1nEmAn/sapper-v2) 与 [`nvwabase`](https://github.com/N1nEmAn/nvwabase) 三能力底座架构改编（最初在第三届腾讯云智能攻防赛与 GeekCon 2026 验证），并致谢 [`oritera/Cairn`](https://github.com/oritera/Cairn) 在历史记录设计上的启发。
+- **许可协议**：MIT License（见 [LICENSE](LICENSE)、[NOTICE.md](NOTICE.md) 与 [DISCLAIMER.md](DISCLAIMER.md)）

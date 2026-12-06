@@ -4279,7 +4279,7 @@ sapper capture <peer>             # read recent output from an authorized peer p
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="sapper",
-        description="fact-graph working memory for agentic work",
+        description="Hackerbane engagement fact-graph CLI (sapper-v2)",
     )
     p.add_argument("--store", default=DEFAULT_STORE, help=f"graph dir (default: {DEFAULT_STORE})")
     p.add_argument("--version", action="version", version=f"sapper {__version__}")

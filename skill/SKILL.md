@@ -4,9 +4,9 @@ description: Opt-in the CURRENT project to the sapper engagement-graph working m
 license: MIT
 ---
 
-# sapper-setup
+# sapper-setup (Hackerbane)
 
-Per-project initializer for the **sapper engagement graph** working memory.
+Per-project initializer for the **Hackerbane Sapper engagement graph** working memory.
 This is the opt-in switch: until you run it in a project, sapper does nothing
 there. After you run it, that one project auto-reads and auto-maintains its
 graph on every turn.

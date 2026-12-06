@@ -4,19 +4,19 @@ description: An engagement fact graph for autonomous penetration-testing agents 
 license: MIT
 ---
 
-# Sapper — engagement fact graph
+# Hackerbane Sapper — engagement fact graph
 
 A **fact graph** is shared working memory for agentic work: a DAG where
 **facts** (confirmed observations) are nodes and **intents** (units of work) are
-edges. Sapper is the offensive specialization of that idea: facts carry
+edges. Hackerbane Sapper is the security-engagement specialization of that idea: facts carry
 **kinds** (host / service / cred / vuln / loot / flag) and structured
-`key=value` data, so credentials can be sprayed, CVEs correlated, and flags
-counted. It replaces a full commander/executor stack (DB + API server + web
+`key=value` data, so credentials can be sprayed, CVEs correlated, and evidence
+tracked. It replaces a full commander/executor stack (DB + API server + web
 UI + TUI) with **one JSON file per node + one Python CLI + prompt templates**.
 
-Built for autonomous-pentest competitions (3rd Tencent Cloud Intelligent
-Attack-Defense Challenge, main arena "Throne Protocol"/王座协议, AI-KOH) and
-equally usable for ordinary multi-step agent work.
+Maintained by [Hackerbane](https://hackerbane.com) on top of the `sapper-v2`
+engine (originally built for autonomous-pentest competitions) for security
+audits, penetration-testing engagements, and multi-step agentic workflows.
 
 ## What sapper adds over fgc (pentest surface)
 
@@ -278,7 +278,7 @@ as opt-in per run, never as the default.
 
 The templates are plain markdown with `{placeholder}` substitution. Edit
 `templates/*.md` to tune the commander/executor behavior (e.g. constrain facts
-to a security-finding schema, like StarVoya's `appsec` profile). Available
+to a security-finding schema, like Hackerbane's audit profile). Available
 placeholders: `{origin}`, `{goal}`, `{graph_yaml}`, `{fact_ids}`,
 `{open_intents}`, `{hints}`, `{max_intents}` (reason); `{graph_yaml}`,
 `{intent_id}`, `{intent_description}` (explore); `{intent_description}`,

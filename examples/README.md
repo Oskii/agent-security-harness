@@ -1,4 +1,4 @@
-# sapper — worked examples
+# Hackerbane Sapper — worked examples
 
 ## Example 1 — a debugging campaign (fgc classic)
 
