@@ -87,23 +87,49 @@ PYROT
   return 1
 }
 
-QUOTA_RE='insufficient|balance|quota|exceeded|billing|payment|401|[Uu]nauthorized|invalid.{0,12}[Aa][Pp][Ii].[Kk]ey'
+QUOTA_RE='insufficient[ _-]?(balance|quota|funds|credits?)|quota[ _-]?exceeded|arrearage|credit balance is too low|billing[ _-]?(hard[ _-]?limit|error|not[ _-]?active)|payment[ _-]?required|authentication_error|(error|status|code)[:= ]*401\b|invalid.{0,12}[Aa][Pp][Ii].[Kk]ey'
+
+has_quota_error() {
+  printf '%s\n' "$1" | grep -vE 'HTTP/[12](\.[01])?[[:space:]]+401' | grep -qiE "$QUOTA_RE"
+}
 
 # submit every recorded-unsubmitted flag fact in a challenge's graph
 finish_flags() {  # finish_flags <code>
   python3 - "$1" <<'PYFIN'
-import glob, json, os, sys, importlib.util
+import fcntl, glob, json, os, sys, tempfile, importlib.util
 code = sys.argv[1]
 root = os.environ.get("BANE_ROOT", "/work/runs")
-spec = importlib.util.spec_from_file_location("arena", "/opt/bane/lib/arena.py")
+arena_lib = os.environ.get("BANE_ARENA_LIB", "/opt/bane/lib/arena.py")
+spec = importlib.util.spec_from_file_location("arena", arena_lib)
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 try:
     client = m.ArenaClient.load(None)
 except Exception as exc:
     print(f"[finish] {code}: no arena ({exc})"); sys.exit(0)
-for path in sorted(glob.glob(f"{root}/{code}/.bane/facts/*.json")):
+bane_dir = f"{root}/{code}/.bane"
+if not os.path.isdir(bane_dir):
+    sys.exit(0)
+lock_path = os.path.join(bane_dir, ".lock")
+
+def atomic_write_json(path, obj):
+    d = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(prefix=".fg-", suffix=".tmp", dir=d)
     try:
-        fact = json.load(open(path))
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+
+for path in sorted(glob.glob(f"{bane_dir}/facts/*.json")):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            fact = json.load(fh)
     except Exception:
         continue
     if fact.get("kind") != "flag":
@@ -111,13 +137,29 @@ for path in sorted(glob.glob(f"{root}/{code}/.bane/facts/*.json")):
     data = fact.get("data") or {}
     if data.get("status") not in (None, "recorded") or not data.get("value"):
         continue
+    val = data["value"]
+    new_status = None
     try:
-        r = client.submit_flag(code, data["value"])
-        fact["data"]["status"] = "submitted" if r.get("correct") else "rejected"
-        json.dump(fact, open(path, "w"), ensure_ascii=False, indent=2)
-        print(f"[finish] {code}: submit {data['value'][:24]}… correct={r.get('correct')}")
+        r = client.submit_flag(code, val)
+        new_status = "submitted" if r.get("correct") else "rejected"
+        print(f"[finish] {code}: submit {val[:24]}… correct={r.get('correct')}")
     except Exception as exc:
-        print(f"[finish] {code}: submit failed ({exc})")
+        msg = str(exc)
+        if "already" in msg.lower() or "409" in msg:
+            new_status = "submitted"
+            print(f"[finish] {code}: already submitted — marked ({val[:20]}…)")
+        else:
+            print(f"[finish] {code}: submit failed ({exc})")
+    if new_status:
+        with open(lock_path, "a+") as lfh:
+            fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    cur = json.load(fh)
+                cur.setdefault("data", {})["status"] = new_status
+                atomic_write_json(path, cur)
+            finally:
+                fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
 PYFIN
 }
 
@@ -166,13 +208,34 @@ except Exception: pass' 2>/dev/null)
   (cd "$ROOT/$code" && bane init --goal "solve $code, capture all flags" >/dev/null 2>&1 || true)
   printf '%s\n' '{"permissions":{"defaultMode":"bypassPermissions"}}' > "$ROOT/$code/.claude/settings.json"
   python3 - "$ROOT/$code" <<'PYTRUST'
-import json, os, sys
+import fcntl, json, os, sys, tempfile
 path = os.path.expanduser("~/.claude.json")
-try: d = json.load(open(path))
-except Exception: d = {}
-d.setdefault("projects", {})[sys.argv[1]] = {
-    "hasTrustDialogAccepted": True, "bypassPermissionsModeAccepted": True}
-json.dump(d, open(path, "w"))
+lock_path = path + ".lock"
+parent = os.path.dirname(path) or "."
+os.makedirs(parent, exist_ok=True)
+with open(lock_path, "a+") as lfh:
+    fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+    try:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except Exception:
+            d = {}
+        d.setdefault("projects", {})[sys.argv[1]] = {
+            "hasTrustDialogAccepted": True, "bypassPermissionsModeAccepted": True}
+        fd, tmp = tempfile.mkstemp(prefix=".claude-", suffix=".tmp", dir=parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as out:
+                json.dump(d, out)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try: os.unlink(tmp)
+            except OSError: pass
+            raise
+    finally:
+        fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
 PYTRUST
   tmux kill-window -t "$SESSION:$code" 2>/dev/null
   local resume_flag=""
@@ -296,7 +359,7 @@ while (( $(NOW) < END_AT )); do
       last_activity[$win]=$(NOW); continue
     fi
     # 3.5) quota/auth exhaustion in the pane -> rotate key, relaunch with resume
-    if printf '%s' "$pane" | grep -qE "$QUOTA_RE"; then
+    if has_quota_error "$pane"; then
       if rotate_key; then
         log "$win: quota/auth error in pane — key rotated, relaunching (session resumes)"
         restarts[$win]=${restarts[$win]:-0}   # rotation is not the agent's fault: don't burn restarts

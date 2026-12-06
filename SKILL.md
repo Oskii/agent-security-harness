@@ -1,6 +1,6 @@
 ---
 name: bane
-description: An engagement fact graph for autonomous penetration-testing agents (fork of claude-fact-graph/fgc) — replaces heavy agent front/backends with JSON files + shell. Maintains a DAG of typed facts (host/service/cred/vuln/loot/flag observations) and intents (attack work units), queryable and writable via the `bane` CLI, with dispatch for Sonnet executor steps, a flag ledger with dedupe + platform submission (`bane flag`), a competition API bridge (`bane arena`), time-budgeted autonomy (`bane auto --deadline`) and multi-challenge round-robin (`bane sweep`), plus project hooks that inject graph state and current date output. Use when the user wants to track multi-step offensive work — pentest engagements, CTF/attack-defense competitions, security audits — or any agentic campaign as a shared, observable graph, without a database or web UI.
+description: An engagement fact graph for autonomous penetration-testing agents (fork of claude-fact-graph/fgc) — replaces heavy agent front/backends with JSON files + shell. Maintains a DAG of typed facts (host/service/cred/vuln/finding/loot/flag/note observations) and intents (attack work units), queryable and writable via the `bane` CLI, with dispatch for Sonnet executor steps, a flag ledger with dedupe + platform submission (`bane flag`), structured report generation (`bane report`), a competition API bridge (`bane arena`), time-budgeted autonomy (`bane auto --deadline`) and multi-challenge round-robin (`bane sweep`), plus project hooks that inject graph state and current date output. Use when the user wants to track multi-step offensive work — pentest engagements, CTF/attack-defense competitions, security audits — or any agentic campaign as a shared, observable graph, without a database or web UI.
 license: MIT
 ---
 
@@ -9,7 +9,7 @@ license: MIT
 A **fact graph** is shared working memory for agentic work: a DAG where
 **facts** (confirmed observations) are nodes and **intents** (units of work) are
 edges. Hackerbane Bane is the security-engagement specialization of that idea: facts carry
-**kinds** (host / service / cred / vuln / loot / flag) and structured
+**kinds** (host / service / cred / vuln / finding / loot / flag / note) and structured
 `key=value` data, so credentials can be sprayed, CVEs correlated, and evidence
 tracked. It replaces a full commander/executor stack (DB + API server + web
 UI + TUI) with **one JSON file per node + one Python CLI + prompt templates**.
@@ -137,10 +137,12 @@ bane init --goal "reproduce the empty-token crash"           # create .bane/
 bane setup --goal "..." --agents                             # opt-in THIS project (hooks + graph)
 bane status                                                  # project + frontier
 bane graph [--format text|json]                               # full graph
+bane report [--format md|json] [--out report.md]              # structured assessment report
 bane validate                                                 # audit graph integrity (read-only)
 bane frontier                                                # ready intents only
 bane pick [--claim]                                          # next intent id
-bane view [--serve]                                          # open the HTML visualization
+bane view [--serve] [--root runs/]                           # open live HTML DAG / multi-target War Board
+bane watch [--root runs/] [--once]                           # read-only live terminal dashboard
 
 bane fact "<confirmed observation>" [--from-intent i003]     # add a fact
 bane intent --from f001 "reproduce with empty token"         # add work

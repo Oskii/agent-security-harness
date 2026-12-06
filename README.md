@@ -75,17 +75,19 @@ bash install.sh                      # symlinks ~/.local/bin/bane + /bane-setup 
 # Opt in a target workspace (writes local ./.bane/ and project-scoped hooks)
 bane setup --goal "audit target service auth & state boundaries" --agents
 bane status                        # project status & ready frontier
-bane view --serve                  # live Hackerbane engagement graph UI
+bane view --serve                  # live Hackerbane engagement graph UI (or --root runs/ for War Board)
+bane watch                         # read-only live terminal dashboard for SSH/headless sessions
 ```
 
 Common graph commands:
 
 ```bash
-bane fact "Auth middleware skips signature check on /v2/webhook" -t "Auth bypass" -k vuln
+bane fact "Auth middleware skips signature check on /v2/webhook" -t "Auth bypass" -k finding -d severity=high
 bane intent --from f001 "Verify replay and tenant isolation on /v2/webhook"
-bane dispatch reason               # propose next intents from current graph
-bane auto --minutes 30 --verify    # time-boxed autonomous reason -> explore -> verify loop
-bane validate                      # read-only graph integrity audit
+bane dispatch reason                        # propose next intents from current graph
+bane auto --minutes 30 --verify --parallel 2  # time-boxed autonomous reason -> explore -> verify loop
+bane report --format md --out report.md     # export structured security assessment report
+bane validate                               # read-only graph integrity audit
 ```
 
 See [SKILL.md](SKILL.md), [skill/SKILL.md](skill/SKILL.md), and [examples/README.md](examples/README.md) for the complete command reference and guardrails.

@@ -290,10 +290,6 @@ class PeerConfigTests(unittest.TestCase):
             self.assertFalse((project / ".bane" / "project.json").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TypedFactTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -764,3 +760,588 @@ class HookExecutionTests(unittest.TestCase):
                 self.assertEqual(outer["hookEventName"].lower(), event)
                 ctx = outer.get("additionalContext") or outer.get("contextForClaude")
                 self.assertIn("fact-graph", ctx)
+
+
+class AuditRegressionTests(unittest.TestCase):
+    """Regressions for accuracy, performance, concurrency, and CLI bugs."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.store = bane.Store(self.root / ".bane")
+        self.store.init("audit", "find auth bypasses")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_sweep_builds_valid_auto_argv_and_terminates_on_completion_or_fast_fail(self):
+        runs = self.root / "runs"
+        s1 = bane.Store(runs / "c01" / ".bane")
+        s1.init("c01", "solve c01")
+        parser = bane.build_parser()
+        seen_cmds = []
+
+        def fake_run(cmd, cwd=None, check=False):
+            seen_cmds.append((list(cmd), str(cwd)))
+            # Verify generated CLI args actually parse under build_parser()!
+            parsed = parser.parse_args(cmd[2:])
+            self.assertEqual(parsed.func, bane.cmd_auto)
+            self.assertEqual(Path(parsed.store), runs / "c01" / ".bane")
+            # Mark completed after first valid sweep pass
+            proj = s1.load_project()
+            proj["status"] = "completed"
+            s1.save_project(proj)
+            return mock.Mock(returncode=0)
+
+        args = parser.parse_args([
+            "sweep", "--root", str(runs), "--minutes-per", "5",
+            "--minutes", "30", "--verify", "--skip-permissions",
+        ])
+        with mock.patch("subprocess.run", side_effect=fake_run):
+            rc = bane.cmd_sweep(args)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(seen_cmds), 1)
+        self.assertEqual(Path(seen_cmds[0][1]), runs / "c01")
+
+        # Fast-fail spin guard: if subprocess fails twice without graph progress, stop spinning
+        runs2 = self.root / "runs_fail"
+        bane.Store(runs2 / "c02" / ".bane").init("c02", "solve c02")
+        fail_calls = []
+
+        def fake_fail(cmd, cwd=None, check=False):
+            fail_calls.append(cmd)
+            return mock.Mock(returncode=2)
+
+        args_fail = parser.parse_args([
+            "sweep", "--root", str(runs2), "--minutes-per", "5", "--minutes", "30",
+        ])
+        with mock.patch("subprocess.run", side_effect=fake_fail):
+            bane.cmd_sweep(args_fail)
+        self.assertEqual(len(fail_calls), 2)
+
+    def test_arena_cli_and_flag_submit_match_arenaclient_shapes(self):
+        fake_client = mock.Mock()
+        fake_client.list_challenges.return_value = [
+            {"unique_code": "c01", "title": "Web 1", "is_completed": False}
+        ]
+        fake_client.submit_flag.side_effect = [
+            {"correct": True, "earned_points": 100, "is_solved": True},
+            {"correct": False, "earned_points": 0, "is_solved": False},
+        ]
+        fake_mod = mock.Mock()
+        fake_mod.ArenaClient.load.return_value = fake_client
+
+        parser = bane.build_parser()
+        with mock.patch.object(bane, "_load_arena_module", return_value=fake_mod):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = bane.cmd_arena(parser.parse_args([
+                    "--store", str(self.store.root), "arena", "challenges"
+                ]))
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(buf.getvalue())[0]["unique_code"], "c01")
+
+            # Correct flag -> status='submitted', exit 0
+            rc_ok = bane.cmd_flag(parser.parse_args([
+                "--store", str(self.store.root), "flag", "flag{good}", "-c", "c01", "--submit"
+            ]))
+            self.assertEqual(rc_ok, 0)
+            f_ok = [f for f in self.store.list_facts() if f.get("data", {}).get("value") == "flag{good}"][0]
+            self.assertEqual(f_ok["data"]["status"], "submitted")
+
+            # Wrong flag -> status='rejected', exit 1
+            rc_bad = bane.cmd_flag(parser.parse_args([
+                "--store", str(self.store.root), "flag", "flag{wrong}", "-c", "c01", "--submit"
+            ]))
+            self.assertEqual(rc_bad, 1)
+            f_bad = [f for f in self.store.list_facts() if f.get("data", {}).get("value") == "flag{wrong}"][0]
+            self.assertEqual(f_bad["data"]["status"], "rejected")
+
+    def test_hint_guidance_and_single_scan_graph_view_performance(self):
+        for idx in range(15):
+            f = self.store.add_fact(f"observation {idx}", "agent", title=f"obs {idx}")
+            self.store.add_intent([f["id"]], f"follow up {idx}", "agent")
+        self.store.add_hint("check /admin", "operator")
+
+        # render_status must recommend --list (not 'bane hint list')
+        status_txt = bane.render_status(self.store)
+        self.assertIn("bane hint --list", status_txt)
+        self.assertNotIn("bane hint list", status_txt)
+
+        # Passing prebuilt graph_view into render_status + render_history_block does 0 disk reads
+        gv = bane.build_graph_view(self.store)
+        with mock.patch.object(bane, "read_json", wraps=bane.read_json) as spy:
+            s2 = bane.render_status(self.store, graph_view=gv)
+            h2 = bane.render_history_block(self.store, graph_view=gv)
+            self.assertEqual(spy.call_count, 0)
+        self.assertEqual(s2, status_txt)
+        self.assertIn("history facts", h2)
+
+        # _validate_from checks single fact paths (O(k)), never scanning list_facts()
+        with mock.patch.object(self.store, "list_facts", side_effect=AssertionError("must not scan all facts")):
+            it = self.store.add_intent(["f001"], "constant-time check", "agent")
+            self.assertEqual(it["from"], ["f001"])
+
+    def test_run_claude_rotates_on_default_retry_zero_and_updates_model_argv(self):
+        pool = json.dumps([
+            {"base_url": "http://gw1", "token": "tok1", "model": "model-a"},
+            {"base_url": "http://gw2", "token": "tok2", "model": "model-b"},
+        ])
+        calls = []
+
+        def fake_subproc(argv, **kwargs):
+            calls.append(list(argv))
+            if len(calls) == 1:
+                return mock.Mock(returncode=1, stdout="", stderr="Error 401: invalid api key")
+            return mock.Mock(
+                returncode=0,
+                stdout=json.dumps({"result": '{"accepted": true, "data": {"noop": "ok"}}'}),
+                stderr="",
+            )
+
+        with mock.patch.dict("os.environ", {
+            "BANE_KEY_POOL": pool,
+            "ANTHROPIC_BASE_URL": "http://gw1",
+            "ANTHROPIC_AUTH_TOKEN": "tok1",
+            "BANE_MODEL": "model-a",
+            "BANE_RETRY_MODEL": "0",
+        }, clear=False):
+            with mock.patch("subprocess.run", side_effect=fake_subproc), mock.patch("time.sleep"):
+                out = bane.run_claude(
+                    "hello", model="model-a", timeout=30,
+                    skip_permissions=False, append_system="", cwd=self.root,
+                )
+            self.assertIn("accepted", out["result"])
+            self.assertEqual(len(calls), 2)
+            # First call used model-a; second call rebuilt argv with rotated model-b
+            self.assertIn("model-a", calls[0])
+            self.assertIn("model-b", calls[1])
+
+        # Target HTTP 401 and normal billing/payment domain words must NOT false-positive
+        self.assertFalse(bane._is_quota_error("HTTP/1.1 401 Unauthorized\nWWW-Authenticate: Basic"))
+        self.assertFalse(bane._is_quota_error("testing billing payment balance endpoint"))
+        self.assertTrue(bane._is_quota_error("API error: insufficient_quota"))
+        self.assertTrue(bane._is_quota_error("payment_required: credit balance is too low"))
+
+    def test_recall_and_kb_field_weighting_data_indexing_and_full_detail(self):
+        import kb as kb_mod
+        self.store.add_fact(
+            "Observed trajectory token in response header during login",
+            "agent", title="Login header inspection", kind="note",
+        )
+        f_title = self.store.add_fact(
+            "Endpoint details recorded",
+            "agent", title="Trajectory token validation bypass", kind="finding",
+            data={"cve": "CVE-2026-9999", "severity": "critical"},
+        )
+        hits = bane.recall(self.store, "trajectory token")
+        self.assertGreaterEqual(len(hits), 2)
+        self.assertEqual(hits[0]["id"], f_title["id"])
+
+        # Structured data lookup (e.g. CVE id stored only in data)
+        cve_hits = bane.recall(self.store, "CVE-2026-9999")
+        self.assertEqual(len(cve_hits), 1)
+        self.assertEqual(cve_hits[0]["id"], f_title["id"])
+
+        # KnowledgeBase: title beats body, commands + >500 char detail are indexed
+        kb_dir = self.root / "kb"
+        kb = kb_mod.KnowledgeBase(kb_dir)
+        long_padding = "background context padding. " * 40  # > 1000 chars
+        kb.add(
+            "Generic note",
+            tags=["misc"],
+            description="mentions jwt confusion once in body",
+            detail=long_padding + "UNIQUE_DEEP_PAYLOAD_MARKER_771",
+            commands=["sqlmap -u http://target --batch"],
+        )
+        kb.add(
+            "JWT confusion attack",
+            tags=["jwt", "auth"],
+            description="RS256 to HS256 key confusion",
+            detail="short detail",
+        )
+        jwt_hits = kb.search("jwt confusion")
+        self.assertEqual(jwt_hits[0]["title"], "JWT confusion attack")
+        deep_hits = kb.search("UNIQUE_DEEP_PAYLOAD_MARKER_771")
+        self.assertEqual(len(deep_hits), 1)
+        cmd_hits = kb.search("sqlmap")
+        self.assertEqual(len(cmd_hits), 1)
+
+    def test_verify_marks_failed_facts_and_handles_cli_concluded_explore(self):
+        # 1) Explore where executor concludes via CLI ('bane done') and outputs plain summary text
+        seed = self.store.add_fact("Target listening on :8080", "user", kind="service")
+        it = self.store.add_intent([seed["id"]], "Check /debug endpoint", "user", doc="GET /debug")
+        templates_dir = ROOT / "templates"
+        parser = bane.build_parser()
+
+        def fake_cli_explore(prompt, **kwargs):
+            self.store.conclude_with_new_fact(
+                it["id"], "Debug stack trace exposed", "executor",
+                kind="finding",
+                data={"severity": "high", "endpoint": "/debug"},
+                doc="HTTP/1.1 200 OK\nTraceback...",
+            )
+            return {"result": "Concluded via bane done CLI."}
+
+        with mock.patch.object(bane, "run_claude", side_effect=fake_cli_explore):
+            produced = bane._run_explore_raw(
+                self.store, templates_dir, it, "sonnet", 60, True, self.root,
+                claim=True, worker="executor",
+            )
+        self.assertEqual(produced["kind"], "finding")
+
+        # 2) Verify receives result_doc + intent_doc and flags hallucinated facts as [UNVERIFIED]
+        seen_verify_prompts = []
+
+        def fake_verify_fail(prompt, **kwargs):
+            seen_verify_prompts.append(prompt)
+            return {"result": json.dumps({
+                "accepted": True,
+                "data": {"verified": False, "issues": "Response body did not contain stack trace"},
+            })}
+
+        refreshed_it = self.store.get_intent(it["id"])
+        with mock.patch.object(bane, "run_claude", side_effect=fake_verify_fail):
+            verified, issues = bane._run_verify_raw(
+                self.store, templates_dir, refreshed_it, "sonnet", 60, False, self.root
+            )
+        self.assertFalse(verified)
+        self.assertIn("stack trace", issues)
+        self.assertIn("HTTP/1.1 200 OK", seen_verify_prompts[0])
+        self.assertIn("GET /debug", seen_verify_prompts[0])
+
+        updated_fact = self.store.get_fact(produced["id"])
+        self.assertEqual(updated_fact["data"]["verification"], "failed")
+        self.assertIn("[UNVERIFIED]", bane.render_graph_text(self.store))
+        self.assertEqual(bane.validate_graph(self.store), [])
+
+        # 3) bane report surfaces findings sorted by severity and flags unverified status
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            bane.cmd_report(parser.parse_args(["--store", str(self.store.root), "report"]))
+        report_md = buf.getvalue()
+        self.assertIn("HIGH", report_md)
+        self.assertIn("UNVERIFIED", report_md)
+
+    def test_claim_ttl_expiry_and_automatic_claim_release_on_explore_failure(self):
+        seed = self.store.add_fact("Seed host", "user", kind="host")
+        i1 = self.store.add_intent([seed["id"]], "Timeboxed task", "user")
+        self.store.claim_intent(i1["id"], "dead-worker")
+        # Backdate claimed_at past TTL
+        raw = bane.read_json(self.store.intents_dir / f"{i1['id']}.json")
+        raw["claimed_at"] = "2020-01-01T00:00:00+00:00"
+        bane.atomic_write_json(self.store.intents_dir / f"{i1['id']}.json", raw)
+
+        # Another worker can now reclaim the expired lease
+        reclaimed = self.store.claim_intent(i1["id"], "live-worker")
+        self.assertEqual(reclaimed["worker"], "live-worker")
+
+        # If _run_explore_raw crashes, its claim is automatically released
+        i2 = self.store.add_intent([seed["id"]], "Crashing task", "user")
+        with mock.patch.object(bane, "run_claude", side_effect=bane.FGError("claude timeout")):
+            with self.assertRaises(bane.FGError):
+                bane._run_explore_raw(
+                    self.store, ROOT / "templates", i2, "sonnet", 10, False, self.root, claim=True
+                )
+        after = self.store.get_intent(i2["id"])
+        self.assertIsNone(after["worker"])
+        self.assertIsNone(after.get("claimed_at"))
+
+    def test_auto_parallel_execution_and_named_tmux_buffers(self):
+        # Verify _paste_tmux uses isolated named buffer (-b) and deletes on paste (-d)
+        tmux_calls = []
+
+        def fake_tmux_subproc(argv, **kwargs):
+            tmux_calls.append(list(argv))
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with mock.patch("subprocess.run", side_effect=fake_tmux_subproc):
+            bane._paste_tmux("sess:0.0", "hello peer")
+        load_cmd = [c for c in tmux_calls if c[1] == "load-buffer"][0]
+        paste_cmd = [c for c in tmux_calls if c[1] == "paste-buffer"][0]
+        self.assertIn("-b", load_cmd)
+        buf_name = load_cmd[load_cmd.index("-b") + 1]
+        self.assertTrue(buf_name.startswith("bane-"))
+        self.assertIn("-d", paste_cmd)
+        self.assertEqual(paste_cmd[paste_cmd.index("-b") + 1], buf_name)
+
+        # Verify cmd_auto --parallel 2 executes multiple ready intents concurrently
+        seed = self.store.add_fact("Seed target", "user", kind="host")
+        step_counter = {"reason": 0}
+
+        def fake_reason(store, templates_dir, model, timeout, skip, cwd, time_budget=""):
+            step_counter["reason"] += 1
+            if step_counter["reason"] == 1:
+                a = store.add_intent([seed["id"]], "Recon A", "commander")
+                b = store.add_intent([seed["id"]], "Recon B", "commander")
+                return ("intents", f"proposed intents: {a['id']}, {b['id']}")
+            f_done = store.add_fact("All recon verified", "commander", kind="finding")
+            it_goal = store.complete_project([f_done["id"]], "audit finished", "commander")
+            return ("complete", f"goal complete via {it_goal['id']}")
+
+        def fake_explore(store, templates_dir, intent, model, timeout, skip, cwd, claim=False, worker=None):
+            f, _ = store.conclude_with_new_fact(
+                intent["id"], f"Result for {intent['id']}", worker or "worker", kind="note"
+            )
+            return f
+
+        parser = bane.build_parser()
+        auto_args = parser.parse_args([
+            "--store", str(self.store.root), "auto",
+            "--parallel", "2", "--max-steps", "4", "--skip-permissions",
+        ])
+        with mock.patch.object(bane, "_run_reason_raw", side_effect=fake_reason), \
+             mock.patch.object(bane, "_run_explore_raw", side_effect=fake_explore):
+            rc = bane.cmd_auto(auto_args)
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.store.load_project()["status"], "completed")
+
+
+class Phase1VisualViewTests(unittest.TestCase):
+    """Verify Phase 1 visual server is 100% lock-free, ETag-cached, and non-blocking."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.store = bane.Store(self.root / ".bane")
+        self.store.init("visual", "observe agents with zero interference")
+        bane._VIEW_TEMPLATE = None  # ensure fresh template load
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_view_serve_etag_304_and_zero_lock_contention(self):
+        import fcntl
+        import re
+        import socket
+        import threading
+        import time
+        import urllib.error
+        import urllib.request
+
+        f1 = self.store.add_fact("Open port 443", "scout", title="HTTPS listener", kind="service", data={"port": "443"})
+        self.store.add_intent([f1["id"]], "Probe TLS and endpoints", "commander", title="Probe /api")
+        self.store.add_intent([f1["id"]], "Check certificate SANs", "commander", title="Cert SANs")
+
+        # Grab a free ephemeral port
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+
+        args = type("Args", (), {"host": "127.0.0.1", "port": port, "serve": True})()
+        started_server = {}
+
+        import socketserver
+        orig_tcp = socketserver.ThreadingTCPServer
+
+        class CapturingServer(orig_tcp):
+            allow_reuse_address = True
+            daemon_threads = True
+
+            def __init__(self, *a, **kw):
+                super().__init__(*a, **kw)
+                started_server["httpd"] = self
+
+        with mock.patch.object(bane, "_try_open_url"), \
+             mock.patch("socketserver.ThreadingTCPServer", CapturingServer):
+            t = threading.Thread(target=bane._view_serve, args=(self.store, args), daemon=True)
+            t.start()
+            for _ in range(50):
+                if "httpd" in started_server:
+                    break
+                time.sleep(0.02)
+            self.assertIn("httpd", started_server)
+
+            try:
+                # 1) Fetch HTML shell and extract baked poll URL
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as resp:
+                    html = resp.read().decode("utf-8")
+                m = re.search(r'const POLL_URL = "(/__bane_graph__/[a-f0-9]+\.json)"', html)
+                self.assertIsNotNone(m)
+                poll_url = f"http://127.0.0.1:{port}{m.group(1)}"
+
+                # 2) Hold an exclusive write lock on .bane/.lock (simulating an active agent write)
+                #    and verify _view_serve STILL responds immediately without blocking!
+                lock_fh = open(self.store.lock_file, "a+", encoding="utf-8")
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try:
+                    with urllib.request.urlopen(poll_url, timeout=2) as r1:
+                        self.assertEqual(r1.status, 200)
+                        etag1 = r1.headers.get("ETag")
+                        self.assertTrue(etag1)
+                        g1 = json.loads(r1.read().decode("utf-8"))
+                        self.assertEqual(len(g1["open_intents"]), 2)
+
+                    # 3) Poll again with If-None-Match -> must return 304 with ZERO build_graph_view calls
+                    with mock.patch.object(bane, "build_graph_view", side_effect=AssertionError("must not rebuild on 304")):
+                        req = urllib.request.Request(poll_url, headers={"If-None-Match": etag1})
+                        with self.assertRaises(urllib.error.HTTPError) as ctx:
+                            urllib.request.urlopen(req, timeout=2)
+                        self.assertEqual(ctx.exception.code, 304)
+                finally:
+                    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+                    lock_fh.close()
+
+                # 4) Mutate graph -> ETag updates and returns 200 immediately
+                self.store.add_fact("TLS cert exposes staging host", "scout", kind="finding", data={"severity": "medium"})
+                req2 = urllib.request.Request(poll_url, headers={"If-None-Match": etag1})
+                with urllib.request.urlopen(req2, timeout=2) as r2:
+                    self.assertEqual(r2.status, 200)
+                    etag2 = r2.headers.get("ETag")
+                    self.assertNotEqual(etag1, etag2)
+                    g2 = json.loads(r2.read().decode("utf-8"))
+                    self.assertEqual(len(g2["facts"]), 3)  # goal + 2 facts
+            finally:
+                started_server["httpd"].shutdown()
+                t.join(timeout=2)
+
+    def test_campaign_warboard_peek_endpoint_and_strict_readonly(self):
+        import re
+        import socket
+        import socketserver
+        import threading
+        import time
+        import urllib.error
+        import urllib.request
+
+        runs = self.root / "runs"
+        s1 = bane.Store(runs / "c01" / ".bane")
+        s1.init("c01", "solve web auth")
+        f1 = s1.add_fact("Admin panel at /admin", "scout", kind="finding", data={"severity": "high"})
+        it1 = s1.add_intent([f1["id"]], "Test token bypass", "commander", title="Token bypass")
+        s1.claim_intent(it1["id"], "c01")
+
+        s2 = bane.Store(runs / "c02" / ".bane")
+        s2.init("c02", "solve crypto")
+        s2.add_fact("flag{solved_c02}", "scout", kind="flag", data={"value": "flag{solved_c02}", "status": "submitted"})
+
+        # Symlinked worker dir (-w2) must be deduplicated in campaign War Board
+        (runs / "c01-w2").mkdir(parents=True)
+        (runs / "c01-w2" / ".bane").symlink_to(runs / "c01" / ".bane")
+
+        # Sidecar telemetry files (.deadline, drive.log, pane-env)
+        (runs / ".deadline").write_text(str(time.time() + 3600), encoding="utf-8")
+        (runs / "drive.log").write_text("[watch] heartbeat alive=2/8\n", encoding="utf-8")
+        (runs / "pane-env").mkdir()
+        (runs / "pane-env" / "c01.env").write_text("MODEL=sonnet-flash\nENGINE=claude\n", encoding="utf-8")
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+
+        args = type("Args", (), {"host": "127.0.0.1", "port": port, "serve": True, "root": str(runs)})()
+        started = {}
+        orig_tcp = socketserver.ThreadingTCPServer
+
+        class CapturingServer(orig_tcp):
+            allow_reuse_address = True
+            daemon_threads = True
+
+            def __init__(self, *a, **kw):
+                super().__init__(*a, **kw)
+                started["httpd"] = self
+
+        fake_panes = [{
+            "target": "bane-cmd:1.0", "session": "bane-cmd", "window": "c01",
+            "pane": "0", "command": "claude", "title": "worker", "active": True,
+        }]
+
+        with mock.patch.object(bane, "_try_open_url"), \
+             mock.patch("socketserver.ThreadingTCPServer", CapturingServer), \
+             mock.patch.object(bane, "_tmux_discover", return_value=fake_panes), \
+             mock.patch.object(bane, "_capture_tmux", return_value="\x1b[32m[+] 200 OK\x1b[0m\n") as cap_mock:
+            t = threading.Thread(
+                target=bane._view_serve, args=(s1, args), kwargs={"campaign_root": runs}, daemon=True
+            )
+            t.start()
+            for _ in range(50):
+                if "httpd" in started:
+                    break
+                time.sleep(0.02)
+            self.assertIn("httpd", started)
+
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as resp:
+                    html = resp.read().decode("utf-8")
+                m_poll = re.search(r'const POLL_URL = "(/__bane_graph__/[a-f0-9]+\.json)"', html)
+                m_camp = re.search(r'const CAMPAIGN_URL = "(/__bane_campaign__/[a-f0-9]+\.json)"', html)
+                m_peek = re.search(r'const PEEK_URL = "(/__bane_peek__/[a-f0-9]+\.json)"', html)
+                self.assertIsNotNone(m_poll)
+                self.assertIsNotNone(m_camp)
+                self.assertIsNotNone(m_peek)
+
+                # 1) War Board lists c01 and c02 (deduping c01-w2) and supports ETag/304
+                camp_url = f"http://127.0.0.1:{port}{m_camp.group(1)}"
+                with urllib.request.urlopen(camp_url, timeout=2) as rc:
+                    c_etag = rc.headers.get("ETag")
+                    cp = json.loads(rc.read().decode("utf-8"))
+                self.assertTrue(cp["enabled"])
+                self.assertEqual([x["code"] for x in cp["targets"]], ["c01", "c02"])
+                self.assertEqual(cp["targets"][0]["intents"]["claimed"], 1)
+                self.assertEqual(cp["targets"][1]["flags_submitted"], 1)
+
+                req_304 = urllib.request.Request(camp_url, headers={"If-None-Match": c_etag})
+                with self.assertRaises(urllib.error.HTTPError) as ctx304:
+                    urllib.request.urlopen(req_304, timeout=2)
+                self.assertEqual(ctx304.exception.code, 304)
+
+                # 2) Per-target ?target=c02 switches the graph cleanly
+                poll_c02 = f"http://127.0.0.1:{port}{m_poll.group(1)}?target=c02"
+                with urllib.request.urlopen(poll_c02, timeout=2) as rg2:
+                    g_c02 = json.loads(rg2.read().decode("utf-8"))
+                self.assertEqual(g_c02["project"]["goal"], "solve crypto")
+                self.assertTrue(g_c02["telemetry"]["supervisor_lines"])
+
+                # 3) On-demand Peek validates target against discovered panes (rejects unknown targets!)
+                self.assertEqual(cap_mock.call_count, 0)  # zero calls until peek is explicitly requested
+                peek_ok = f"http://127.0.0.1:{port}{m_peek.group(1)}?target=c01&lines=80"
+                with urllib.request.urlopen(peek_ok, timeout=2) as rp:
+                    pk = json.loads(rp.read().decode("utf-8"))
+                self.assertEqual(pk["target"], "bane-cmd:1.0")
+                self.assertIn("200 OK", pk["output"])
+                self.assertEqual(cap_mock.call_count, 1)
+
+                peek_bad = f"http://127.0.0.1:{port}{m_peek.group(1)}?target=-L%20evil"
+                with urllib.request.urlopen(peek_bad, timeout=2) as rbad:
+                    pk_bad = json.loads(rbad.read().decode("utf-8"))
+                self.assertIn("not found", pk_bad["error"])
+                self.assertEqual(cap_mock.call_count, 1)  # never passed unknown target to tmux
+
+                # 4) Strictly read-only: POST requests are unsupported (501)
+                post_req = urllib.request.Request(camp_url, data=b"{}", method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as post_ctx:
+                    urllib.request.urlopen(post_req, timeout=2)
+                self.assertEqual(post_ctx.exception.code, 501)
+            finally:
+                started["httpd"].shutdown()
+                t.join(timeout=2)
+
+    def test_bane_watch_single_and_campaign_snapshots(self):
+        f1 = self.store.add_fact("Exposed /metrics", "scout", title="Metrics leak", kind="finding", data={"severity": "medium"})
+        it = self.store.add_intent([f1["id"]], "Inspect Prometheus labels", "commander", title="Check labels")
+        self.store.claim_intent(it["id"], "scout-1")
+        (self.store.root / "ai-channel.txt").write_text("[22:00][scout-1] metrics scraped\n", encoding="utf-8")
+
+        parser = bane.build_parser()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = bane.cmd_watch(parser.parse_args(["--store", str(self.store.root), "watch", "--once"]))
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("HACKERBANE WATCH", out)
+        self.assertIn("scout-1", out)
+        self.assertIn("Metrics leak", out)
+        self.assertIn("metrics scraped", out)
+
+        runs = self.root / "watch_runs"
+        bane.Store(runs / "t01" / ".bane").init("t01", "audit target 1")
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            rc2 = bane.cmd_watch(parser.parse_args(["watch", "--root", str(runs), "--once"]))
+        self.assertEqual(rc2, 0)
+        self.assertIn("WAR BOARD", buf2.getvalue())
+        self.assertIn("t01", buf2.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

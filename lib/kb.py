@@ -20,20 +20,30 @@ Entry shape (kb/entries/kb001.json):
       "created_at": "2026-10-15T…Z"
     }
 
-Search = token-overlap scoring (title weighted x2, plus description + tags),
-same zero-dependency approach as `bane recall`. Stdlib only.
+Search = IDF-weighted field scoring (title > tags > description > commands > detail),
+stdlib only.
 """
 from __future__ import annotations
 
 import json
+import math
+import os
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 _KB_ID_RE = re.compile(r"^kb\d{3,}$")
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 VALID_TAGS_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "for",
+    "from", "how", "if", "in", "into", "is", "it", "its", "of", "on", "or",
+    "that", "the", "their", "then", "this", "to", "use", "using", "via",
+    "was", "were", "what", "when", "where", "which", "who", "why", "with",
+})
 
 
 class KBError(Exception):
@@ -44,8 +54,28 @@ def _now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def _tokenize(text: str) -> list[str]:
-    return [tok for tok in _TOKEN_RE.findall(text.lower()) if tok]
+def _tokenize(text: str, *, drop_stopwords: bool = False) -> list[str]:
+    tokens = [tok for tok in _TOKEN_RE.findall((text or "").lower()) if tok]
+    if not drop_stopwords:
+        return tokens
+    filtered = [t for t in tokens if t not in _STOPWORDS]
+    return filtered if filtered else tokens
+
+
+def _atomic_write_text(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
+    )
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 class KnowledgeBase:
@@ -56,7 +86,6 @@ class KnowledgeBase:
     # -- resolution --
     @classmethod
     def default_root(cls) -> Path:
-        import os
         env = os.environ.get("BANE_KB_ROOT")
         if env:
             return Path(env).expanduser()
@@ -117,8 +146,7 @@ class KnowledgeBase:
         path = self.entries_dir / f"{entry_id}.json"
         if path.exists():
             raise KBError(f"kb entry {entry_id} already exists ({path})")
-        path.write_text(json.dumps(entry, ensure_ascii=False, indent=2) + "\n",
-                        encoding="utf-8")
+        _atomic_write_text(path, json.dumps(entry, ensure_ascii=False, indent=2) + "\n")
         return entry
 
     def get(self, entry_id: str) -> dict:
@@ -133,25 +161,67 @@ class KnowledgeBase:
     def search(self, query: str, tag: str | None = None, limit: int = 5) -> list[dict]:
         if not query or not query.strip():
             return []
-        q_tokens = set(_tokenize(query))
+        q_tokens = list(dict.fromkeys(_tokenize(query, drop_stopwords=True)))
         if not q_tokens:
             return []
         tag = tag.strip().lower() if tag else None
+        entries = self.list_entries()
+        if tag:
+            entries = [e for e in entries if tag in [t.lower() for t in e.get("tags", [])]]
+        if not entries:
+            return []
+
+        # Pre-tokenize fields per entry & compute IDF across the corpus so
+        # specific technical terms (sqli, shiro, kerberoasting, 41773) outweigh
+        # generic words (web, check, target), and title/tag hits genuinely rank
+        # >2x higher than body-only hits.
+        prepared = []
+        df: dict[str, int] = {t: 0 for t in q_tokens}
+        for e in entries:
+            f_title = set(_tokenize(e.get("title") or ""))
+            f_tags = set(_tokenize(" ".join(e.get("tags") or [])))
+            f_desc = set(_tokenize(e.get("description") or ""))
+            f_cmds = set(_tokenize(" ".join(e.get("commands") or [])))
+            f_detail = set(_tokenize(e.get("detail") or ""))
+            all_toks = f_title | f_tags | f_desc | f_cmds | f_detail
+            for qt in q_tokens:
+                if qt in all_toks:
+                    df[qt] += 1
+            prepared.append((e, f_title, f_tags, f_desc, f_cmds, f_detail))
+
+        n_docs = len(entries)
+        idf = {t: math.log(1.0 + n_docs / (1.0 + df[t])) for t in q_tokens}
+        max_possible = sum(idf[t] * 2.5 for t in q_tokens) or 1.0
+
         scored = []
-        for e in self.list_entries():
-            if tag and tag not in [t.lower() for t in e.get("tags", [])]:
+        q_lower = query.strip().lower()
+        for e, f_title, f_tags, f_desc, f_cmds, f_detail in prepared:
+            raw = 0.0
+            matched = 0
+            for qt in q_tokens:
+                w = 0.0
+                if qt in f_title:
+                    w = 2.5
+                elif qt in f_tags:
+                    w = 2.2
+                elif qt in f_desc:
+                    w = 1.4
+                elif qt in f_cmds:
+                    w = 1.2
+                elif qt in f_detail:
+                    w = 1.0
+                if w > 0.0:
+                    matched += 1
+                    raw += idf[qt] * w
+            if matched == 0:
                 continue
-            title = (e.get("title") or "").lower()
-            desc = (e.get("description") or "").lower()
-            tags = " ".join(e.get("tags", [])).lower()
-            detail = (e.get("detail") or "").lower()
-            h_tokens = set(_tokenize(f"{title} {title} {desc} {tags} {detail[:500]}"))
-            if not h_tokens:
-                continue
-            overlap = len(q_tokens & h_tokens)
-            if overlap == 0:
-                continue
-            score = overlap / max(1, len(q_tokens))
+            score = raw / max_possible
+            # Exact phrase boost in title or tags
+            if len(q_lower) >= 3 and (
+                q_lower in (e.get("title") or "").lower()
+                or q_lower in [t.lower() for t in (e.get("tags") or [])]
+            ):
+                score = min(1.0, score + 0.15)
             scored.append({**_brief(e), "score": round(score, 3)})
         scored.sort(key=lambda x: (-x["score"], x["id"]))
         return scored[:limit]

@@ -161,13 +161,12 @@ PYROT
     . "$ROOT/rotated.env"; export ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN BANE_MODEL
     MODEL="${BANE_MODEL:-$MODEL}"   # watchdog addition: relaunches must pick up the rotated model
     if [[ -n "$old_url" && "$old_url" != "$ANTHROPIC_BASE_URL" ]]; then
-      # cross-family rotation (e.g. glm exhausted -> deepseek). Do NOT rewrite
-      # every pane-env: a glm pane flung onto the deepseek endpoint with a glm
-      # model id crashes instantly and re-triggers rotation (the 19:04 storm).
-      # glm panes keep their identity and simply ride the rotation cooldown;
-      # the commander can re-dispatch them on --gw ds if it chooses.
+      # cross-family rotation (e.g. glm exhausted -> deepseek). Update both
+      # CMD_MODEL and ROTATED_CROSS_MODEL so relaunched panes do not send a
+      # stale provider's model id to the new gateway.
       CMD_MODEL="${BANE_MODEL:-$CMD_MODEL}"   # commander relaunches must answer on the new provider too
-      log "key rotated cross-family -> $ANTHROPIC_BASE_URL (commander follows; glm panes keep glm creds)"
+      ROTATED_CROSS_MODEL="${BANE_MODEL:-}"
+      log "key rotated cross-family -> $ANTHROPIC_BASE_URL (model ${BANE_MODEL:-unset})"
     else
       log "key rotated -> $ANTHROPIC_BASE_URL (model $BANE_MODEL)"
     fi
@@ -176,26 +175,52 @@ PYROT
   return 1
 }
 
-QUOTA_RE='insufficient|balance|quota|exceeded|billing|payment|401|[Uu]nauthorized|invalid.{0,12}[Aa][Pp][Ii].[Kk]ey'
+QUOTA_RE='insufficient[ _-]?(balance|quota|funds|credits?)|quota[ _-]?exceeded|arrearage|credit balance is too low|billing[ _-]?(hard[ _-]?limit|error|not[ _-]?active)|payment[ _-]?required|authentication_error|(error|status|code)[:= ]*401\b|invalid.{0,12}[Aa][Pp][Ii].[Kk]ey'
 # transient rate limits look quota-ish but mean the key is FINE (live root
 # cause of the 17:36 storm: per-minute limits were misread as a dead key)
 RATELIMIT_RE='rate.?limit|too many requests|429|1302|1311|1305'
 
+has_quota_error() {
+  printf '%s\n' "$1" | grep -vE 'HTTP/[12](\.[01])?[[:space:]]+401' | grep -qiE "$QUOTA_RE"
+}
+
 # submit every recorded-unsubmitted flag fact in a challenge's graph (verbatim)
 finish_flags() {  # finish_flags <code>
   python3 - "$1" <<'PYFIN'
-import glob, json, os, sys, importlib.util
+import fcntl, glob, json, os, sys, tempfile, importlib.util
 code = sys.argv[1]
 root = os.environ.get("BANE_ROOT", "/work/runs")
-spec = importlib.util.spec_from_file_location("arena", "/opt/bane/lib/arena.py")
+arena_lib = os.environ.get("BANE_ARENA_LIB", "/opt/bane/lib/arena.py")
+spec = importlib.util.spec_from_file_location("arena", arena_lib)
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 try:
     client = m.ArenaClient.load(None)
 except Exception as exc:
     print(f"[finish] {code}: no arena ({exc})"); sys.exit(0)
-for path in sorted(glob.glob(f"{root}/{code}/.bane/facts/*.json")):
+bane_dir = f"{root}/{code}/.bane"
+if not os.path.isdir(bane_dir):
+    sys.exit(0)
+lock_path = os.path.join(bane_dir, ".lock")
+
+def atomic_write_json(path, obj):
+    d = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(prefix=".fg-", suffix=".tmp", dir=d)
     try:
-        fact = json.load(open(path))
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+
+for path in sorted(glob.glob(f"{bane_dir}/facts/*.json")):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            fact = json.load(fh)
     except Exception:
         continue
     if fact.get("kind") != "flag":
@@ -203,20 +228,29 @@ for path in sorted(glob.glob(f"{root}/{code}/.bane/facts/*.json")):
     data = fact.get("data") or {}
     if data.get("status") not in (None, "recorded") or not data.get("value"):
         continue
+    val = data["value"]
+    new_status = None
     try:
-        r = client.submit_flag(code, data["value"])
-        fact["data"]["status"] = "submitted" if r.get("correct") else "rejected"
-        json.dump(fact, open(path, "w"), ensure_ascii=False, indent=2)
-        print(f"[finish] {code}: submit {data['value'][:24]}… correct={r.get('correct')}")
+        r = client.submit_flag(code, val)
+        new_status = "submitted" if r.get("correct") else "rejected"
+        print(f"[finish] {code}: submit {val[:24]}… correct={r.get('correct')}")
     except Exception as exc:
         msg = str(exc)
         if "already" in msg.lower() or "409" in msg:
-            # duplicate submit = the flag WAS accepted earlier: absorb it
-            fact["data"]["status"] = "submitted"
-            json.dump(fact, open(path, "w"), ensure_ascii=False, indent=2)
-            print(f"[finish] {code}: already submitted — marked ({data['value'][:20]}…)")
+            new_status = "submitted"
+            print(f"[finish] {code}: already submitted — marked ({val[:20]}…)")
         else:
             print(f"[finish] {code}: submit failed ({exc})")
+    if new_status:
+        with open(lock_path, "a+") as lfh:
+            fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    cur = json.load(fh)
+                cur.setdefault("data", {})["status"] = new_status
+                atomic_write_json(path, cur)
+            finally:
+                fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
 PYFIN
 }
 
@@ -226,13 +260,34 @@ preset_trust() {  # preset_trust <dir> — idempotent; runs BEFORE a pane (re)sp
   mkdir -p "$dir/.claude"
   printf '%s\n' '{"permissions":{"defaultMode":"bypassPermissions"},"autoCompactEnabled":true}' > "$dir/.claude/settings.json"
   python3 - "$dir" <<'PYTRUST'
-import json, os, sys
+import fcntl, json, os, sys, tempfile
 path = os.path.expanduser("~/.claude.json")
-try: d = json.load(open(path))
-except Exception: d = {}
-d.setdefault("projects", {})[sys.argv[1]] = {
-    "hasTrustDialogAccepted": True, "bypassPermissionsModeAccepted": True}
-json.dump(d, open(path, "w"))
+lock_path = path + ".lock"
+parent = os.path.dirname(path) or "."
+os.makedirs(parent, exist_ok=True)
+with open(lock_path, "a+") as lfh:
+    fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+    try:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except Exception:
+            d = {}
+        d.setdefault("projects", {})[sys.argv[1]] = {
+            "hasTrustDialogAccepted": True, "bypassPermissionsModeAccepted": True}
+        fd, tmp = tempfile.mkstemp(prefix=".claude-", suffix=".tmp", dir=parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as out:
+                json.dump(d, out)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try: os.unlink(tmp)
+            except OSError: pass
+            raise
+    finally:
+        fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
 PYTRUST
 }
 
@@ -385,7 +440,7 @@ relaunch_worker() {  # relaunch_worker <win> <reason> — cwd-scoped --continue,
     log "$win: cannot determine cwd — leaving dead pane for the commander"
     return 1
   fi
-  local m="${BANE_MODEL:-$(pane_model "$win")}"
+  local m="${ROTATED_CROSS_MODEL:-$(pane_model "$win")}"
   log "$win: relaunching TUI with --continue ($reason, cwd $cwd, model $m)"
   relaunch_pane "$win" "$cwd" "$m" || return 1
   mode[$win]=tui
@@ -566,7 +621,7 @@ while (( $(NOW) < END_AT )); do
   if (( ! cmd_handled )); then
     if accept_dialogs commander "$cpane"; then
       last_activity[commander]=$(NOW); cmd_handled=1
-    elif printf '%s' "$cpane" | grep -qE "$QUOTA_RE"; then
+    elif has_quota_error "$cpane"; then
       if printf '%s' "$cpane" | grep -qE "$RATELIMIT_RE"; then
         cooldown_log commander-rl "transient rate limit (not quota) — no rotation; claude retries on its own"
       elif rotation_allowed && rotate_key; then
@@ -588,7 +643,7 @@ while (( $(NOW) < END_AT )); do
       last_activity[$win]=$(NOW); continue
     fi
     # 4) quota/auth -> rotate; TUI restarts budget-free, -p only logged
-    if printf '%s' "$pane" | grep -qE "$QUOTA_RE"; then
+    if has_quota_error "$pane"; then
       if printf '%s' "$pane" | grep -qE "$RATELIMIT_RE"; then
         cooldown_log "$win-rl" "$win: transient rate limit (not quota) — no rotation; claude retries on its own"
         last_activity[$win]=$(NOW); continue

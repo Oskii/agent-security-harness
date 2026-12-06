@@ -6,89 +6,227 @@
 <title>Hackerbane — Engagement Graph</title>
 <style>
   :root{
-    --bg:#010102; --panel:#0f1011; --panel2:#08080a; --line:#23252a; --rule:#34343a;
+    --bg:#010102; --panel:#0f1011; --panel2:#08080a; --panel3:#141619;
+    --line:#23252a; --rule:#34343a;
     --txt:#f7f8f8; --dim:#9aa2b1; --faint:#666e7d;
     --brass:#d4b46a; --brass-hover:#e6cc8a; --copper:#b8912f;
     --blue:#60a5fa; --teal:#27a644; --amber:#d4b46a; --rose:#e5484d;
-    --violet:#a78bfa; --cyan:#d4b46a;
+    --violet:#a78bfa; --cyan:#38bdf8;
   }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
-    font:14px/1.5 "IBM Plex Mono",ui-monospace,SFMono-Regular,"Cascadia Code",Menlo,Consolas,monospace;
+    font:13px/1.5 "IBM Plex Mono",ui-monospace,SFMono-Regular,"Cascadia Code",Menlo,Consolas,monospace;
     -webkit-font-smoothing:antialiased}
   body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
-  /* header */
-  header{display:flex;align-items:center;gap:16px;padding:12px 20px;
+
+  /* top header + HUD */
+  header{display:flex;align-items:center;gap:8px;padding:8px 14px;
     background:linear-gradient(180deg,#0f1011,#08080a);border-bottom:1px solid var(--line);
-    box-shadow:0 1px 0 rgba(0,0,0,.6)}
-  .brand{display:flex;align-items:center;gap:10px}
-  .brand-mark{width:24px;height:24px;flex-shrink:0;display:block}
-  .title{font-weight:700;letter-spacing:.12em;font-size:13px;text-transform:uppercase;
-    display:flex;align-items:center;gap:8px;color:var(--txt)}
-  .title .dot{display:inline-block;width:7px;height:7px;border-radius:50%;
-    background:var(--brass);box-shadow:0 0 10px rgba(212,180,106,.75)}
-  .title .sub{font-size:10.5px;font-weight:500;letter-spacing:.08em;color:var(--brass);
-    padding:2px 7px;border:1px solid rgba(212,180,106,.35);border-radius:4px;
+    z-index:20;flex-shrink:0}
+  .brand{display:flex;align-items:center;gap:9px}
+  .brand-mark{width:22px;height:22px;flex-shrink:0;display:block}
+  .title{font-weight:700;letter-spacing:.11em;font-size:12px;text-transform:uppercase;
+    display:flex;align-items:center;gap:7px;color:var(--txt);white-space:nowrap}
+  .title .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--brass)}
+  .title .sub{font-size:9.5px;font-weight:600;letter-spacing:.08em;color:var(--brass);
+    padding:1px 6px;border:1px solid rgba(212,180,106,.35);border-radius:4px;
     background:rgba(212,180,106,.08)}
-  .badge{padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
-    background:rgba(212,180,106,.12);color:var(--brass-hover);border:1px solid rgba(212,180,106,.35)}
-  .badge.completed{background:rgba(39,166,68,.14);color:#6ee787;border-color:rgba(39,166,68,.45)}
-  .badge.stopped{background:rgba(229,72,77,.14);color:#fca5a5;border-color:rgba(229,72,77,.4)}
-  .goal{flex:1;color:var(--dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .badge{padding:2px 8px;border-radius:5px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+    background:rgba(212,180,106,.12);color:var(--brass-hover);border:1px solid rgba(212,180,106,.35);white-space:nowrap}
+  .badge.completed{background:rgba(39,166,68,.15);color:#6ee787;border-color:rgba(39,166,68,.45)}
+  .badge.stopped{background:rgba(229,72,77,.15);color:#fca5a5;border-color:rgba(229,72,77,.4)}
+  .goal{flex:1;color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:50px}
   .goal b{color:var(--brass);font-weight:600}
-  .stats{display:flex;gap:14px;font-size:11.5px;color:var(--dim)}
+  .stats{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--dim);white-space:nowrap}
   .stats span b{color:var(--txt)}
-  .live{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
-  .live .pulse{width:8px;height:8px;border-radius:50%;background:var(--teal);
-    box-shadow:0 0 8px var(--teal);animation:pulse 1.6s infinite}
-  .live.off .pulse{background:var(--faint);box-shadow:none;animation:none}
-  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .hud-pill{padding:2px 6px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);font-size:10px;white-space:nowrap}
+  .hud-pill.work{border-color:rgba(230,204,138,.4);color:var(--brass-hover);background:rgba(212,180,106,.08)}
+  .hud-pill.vuln{border-color:rgba(229,72,77,.45);color:#fca5a5;background:rgba(229,72,77,.1)}
+  .hud-pill.flag{border-color:rgba(39,166,68,.45);color:#86efac;background:rgba(39,166,68,.1)}
+  .hud-pill.clock{border-color:var(--rule);color:var(--txt)}
+  .hud-pill.click{cursor:pointer}
+  .hud-pill.click:hover{border-color:var(--brass);color:var(--txt)}
+  .live{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--dim);white-space:nowrap}
+  .live .pulse{width:7px;height:7px;border-radius:50%;background:var(--teal)}
+  .live.off .pulse{background:var(--faint)}
+  .live.replay .pulse{background:var(--brass)}
   button{background:var(--panel);color:var(--dim);border:1px solid var(--rule);
-    border-radius:8px;padding:6px 11px;font:inherit;font-size:12px;cursor:pointer;transition:.15s}
+    border-radius:6px;padding:4px 8px;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
   button:hover{color:var(--txt);border-color:var(--brass);background:#151618}
+  button.active{color:var(--brass-hover);border-color:var(--brass);background:rgba(212,180,106,.12)}
   button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
-  .ctrls{display:flex;gap:8px}
-  /* main */
+  .ctrls{display:flex;gap:5px;flex-shrink:0}
+
+  /* sub-toolbar: search, focus presets, kind filters, panel toggles */
+  .subbar{display:flex;align-items:center;gap:10px;padding:6px 16px;background:var(--panel2);
+    border-bottom:1px solid var(--line);font-size:11px;flex-shrink:0;z-index:15;overflow-x:auto}
+  .search-wrap{position:relative;display:flex;align-items:center}
+  #search-input{background:var(--panel);color:var(--txt);border:1px solid var(--rule);
+    border-radius:5px;padding:3px 22px 3px 8px;font:inherit;font-size:11px;width:190px}
+  #search-input:focus{outline:none;border-color:var(--brass)}
+  #search-clear{position:absolute;right:6px;color:var(--faint);cursor:pointer;font-size:11px;display:none}
+  #search-clear:hover{color:var(--txt)}
+  .seg-group{display:flex;align-items:center;gap:4px}
+  .seg-lbl{color:var(--faint);font-size:10px;text-transform:uppercase;letter-spacing:.06em;margin-right:2px}
+  .pill-btn{padding:2px 8px;border-radius:4px;font-size:10.5px;background:transparent;border:1px solid transparent;color:var(--dim)}
+  .pill-btn:hover{color:var(--txt);border-color:var(--line);background:var(--panel)}
+  .pill-btn.active{color:var(--brass-hover);border-color:rgba(212,180,106,.45);background:rgba(212,180,106,.1)}
+  .subbar-spacer{flex:1}
+
+  /* workspace split: canvas + right docked panel */
+  .workspace{flex:1;display:flex;min-height:0;position:relative;overflow:hidden}
   main{flex:1;position:relative;overflow:hidden;background:
-    radial-gradient(900px 500px at 22% -10%,rgba(212,180,106,.08),transparent),
-    radial-gradient(700px 400px at 90% 110%,rgba(184,145,47,.06),transparent),
+    radial-gradient(900px 500px at 20% -10%,rgba(212,180,106,.05),transparent),
     var(--bg)}
-  #svg{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+  #svg{position:absolute;inset:0;width:100%;height:100%;cursor:grab;user-select:none}
   #svg:active{cursor:grabbing}
-  /* legend + details */
-  .floating{position:absolute;background:rgba(15,16,17,.92);backdrop-filter:blur(10px);
-    border:1px solid var(--line);border-radius:12px;padding:12px 14px;
-    box-shadow:0 12px 34px rgba(0,0,0,.65);font-size:11.5px}
-  #legend{bottom:16px;left:16px;max-width:230px}
-  #legend h4{margin:0 0 8px;font-size:10.5px;color:var(--brass);text-transform:uppercase;letter-spacing:1.2px}
-  #legend .row{display:flex;align-items:center;gap:9px;margin:5px 0;color:var(--dim)}
-  #legend .sw{width:22px;height:3px;border-radius:2px;flex-shrink:0}
-  #legend .sw.dashed{height:0;border-top:3px dashed}
-  #legend .nd{width:14px;height:14px;border-radius:4px;flex-shrink:0}
-  #detail{top:16px;right:16px;width:330px;max-height:60vh;overflow:auto;display:none}
-  #detail.show{display:block}
-  #detail h4{margin:0 0 8px;color:var(--brass);font-size:12px;display:flex;justify-content:space-between}
-  #detail .close{cursor:pointer;color:var(--dim);font-size:14px}
-  #detail .close:hover{color:var(--rose)}
-  #detail .k{color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;margin:8px 0 2px}
-  #detail .v{color:var(--txt);word-break:break-word}
-  #detail pre{white-space:pre-wrap;color:var(--txt);margin:0;background:transparent;padding:0}
+
+  /* floating legend + minimap */
+  .floating{position:absolute;background:rgba(15,16,17,.96);
+    border:1px solid var(--line);border-radius:9px;padding:9px 12px;
+    box-shadow:0 8px 24px rgba(0,0,0,.6);font-size:10.5px}
+  #legend{bottom:14px;left:14px;max-width:215px;z-index:6}
+  #legend h4,#minimap-box h4{margin:0 0 6px;font-size:9.5px;color:var(--brass);text-transform:uppercase;
+    letter-spacing:1.1px;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+  #legend.collapsed .legend-body,#minimap-box.collapsed .mm-body{display:none}
+  #legend.collapsed h4,#minimap-box.collapsed h4{margin-bottom:0}
+  #legend .row{display:flex;align-items:center;gap:8px;margin:3.5px 0;color:var(--dim)}
+  #legend .sw{width:18px;height:2.5px;border-radius:2px;flex-shrink:0}
+  #legend .sw.dashed{height:0;border-top:2.5px dashed}
+  #legend .nd{width:11px;height:11px;border-radius:3px;flex-shrink:0}
+
+  #minimap-box{bottom:14px;right:14px;width:184px;z-index:6;padding:8px 10px}
+  #minimap{width:162px;height:100px;background:#060709;border:1px solid var(--line);border-radius:5px;display:block;cursor:crosshair}
+
+  /* docked right drawer with 3 tabs (Inspector / Activity / Terminal Peek) */
+  #detail{width:415px;max-width:46vw;background:var(--panel);border-left:1px solid var(--line);
+    display:none;flex-direction:column;min-height:0;flex-shrink:0;z-index:10}
+  #detail.show{display:flex}
+  .drawer-tabs{display:flex;align-items:center;background:var(--panel2);border-bottom:1px solid var(--line);padding:0 8px;gap:2px;flex-shrink:0}
+  .d-tab{padding:8px 10px;font-size:11px;font-weight:600;color:var(--dim);border:none;border-bottom:2px solid transparent;
+    border-radius:0;background:transparent;cursor:pointer}
+  .d-tab:hover{color:var(--txt);background:transparent;border-color:transparent}
+  .d-tab.active{color:var(--brass-hover);border-bottom-color:var(--brass);background:transparent}
+  .drawer-close{margin-left:auto;cursor:pointer;color:var(--dim);font-size:13px;padding:3px 7px;border-radius:4px}
+  .drawer-close:hover{color:var(--rose);background:var(--panel3)}
+  .detail-subhdr{padding:9px 15px;background:#0b0c0e;border-bottom:1px solid var(--line);
+    color:var(--brass);font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}
+  .tab-pane{display:none;flex:1;overflow-y:auto;padding:13px 15px;font-size:11.5px;min-height:0}
+  .tab-pane.active{display:flex;flex-direction:column}
+  #pane-inspector{display:none}
+  #pane-inspector.active{display:block}
+
+  #pane-inspector .k{color:var(--faint);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+    margin:13px 0 5px;display:flex;align-items:center;justify-content:space-between}
+  #pane-inspector .k:first-child{margin-top:0}
+  #pane-inspector .v{color:var(--txt);word-break:break-word}
+  .chip-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:5px;
+    font-size:10px;font-weight:700;border:1px solid var(--rule);background:var(--panel2);color:var(--txt)}
+  .chip.nav{cursor:pointer;color:var(--brass-hover);border-color:rgba(212,180,106,.35)}
+  .chip.nav:hover{background:rgba(212,180,106,.14);border-color:var(--brass)}
+  .sev-critical{background:#450a0a;color:#fca5a5;border-color:#dc2626}
+  .sev-high{background:#431407;color:#fdba74;border-color:#ea580c}
+  .sev-medium{background:#422006;color:#fde047;border-color:#ca8a04}
+  .sev-low{background:#0f172a;color:#93c5fd;border-color:#2563eb}
+  .ver-banner{margin:9px 0;padding:8px 10px;border-radius:6px;font-size:11px;border:1px solid}
+  .ver-banner.failed{background:rgba(229,72,77,.1);border-color:rgba(229,72,77,.45);color:#fca5a5}
+  .ver-banner.verified{background:rgba(39,166,68,.1);border-color:rgba(39,166,68,.45);color:#86efac}
+
+  .kv-table{width:100%;border-collapse:collapse;background:var(--panel2);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .kv-table td{padding:5px 8px;border-bottom:1px solid var(--line);font-size:11px;vertical-align:top}
+  .kv-table tr:last-child td{border-bottom:none}
+  .kv-table td.kv-k{color:var(--dim);width:32%;white-space:nowrap;font-weight:600}
+  .kv-table td.kv-v{color:var(--txt);word-break:break-all}
+  .kv-table td.kv-act{width:1%;white-space:nowrap;text-align:right}
+  .copy-btn{padding:1px 6px;font-size:9.5px;border-radius:4px;background:var(--panel3);color:var(--dim);border:1px solid var(--rule)}
+  .copy-btn:hover{color:var(--brass-hover);border-color:var(--brass)}
+
+  .md-box{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:9px 11px;color:var(--txt);line-height:1.52}
+  .md-box h1,.md-box h2,.md-box h3{color:var(--brass-hover);margin:9px 0 4px;font-size:12px}
+  .md-box h1:first-child,.md-box h2:first-child,.md-box h3:first-child{margin-top:0}
+  .md-box p{margin:5px 0;white-space:pre-wrap;word-break:break-word}
+  .md-box p:first-child{margin-top:0}
+  .md-box p:last-child{margin-bottom:0}
+  .md-box ul{margin:5px 0;padding-left:18px}
+  .md-box li{margin:2px 0;word-break:break-word}
+  .md-box code.inline{background:#181a1f;border:1px solid var(--line);padding:1px 4px;border-radius:3px;color:#e6cc8a;font-size:10.5px}
+  .code-wrap{margin:7px 0;border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:#050507}
+  .code-hdr{display:flex;justify-content:space-between;align-items:center;padding:3px 8px;background:#111317;
+    border-bottom:1px solid var(--line);font-size:9.5px;color:var(--dim)}
+  .code-wrap pre{margin:0;padding:8px 10px;overflow-x:auto;white-space:pre;color:#e5e7eb;font-size:10.5px;line-height:1.45}
+  .md-table{width:100%;border-collapse:collapse;margin:7px 0;font-size:10.5px;border:1px solid var(--line)}
+  .md-table th,.md-table td{padding:4px 7px;border:1px solid var(--line);text-align:left}
+  .md-table th{background:#121418;color:var(--brass-hover);font-weight:700}
+  .http-req{color:#60a5fa;font-weight:700}.http-ok{color:#4ade80;font-weight:700}
+  .http-err{color:#f87171;font-weight:700}.http-hdr{color:#e6cc8a}
+  #search-count{position:absolute;right:20px;font-size:9.5px;color:var(--brass);pointer-events:none}
+  #ticker-pill{display:none;align-items:center;gap:6px;max-width:340px;padding:2px 9px;border-radius:5px;
+    border:1px solid var(--line);background:var(--panel);font-size:10.5px;color:var(--dim);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+  #ticker-pill:hover{border-color:var(--brass);color:var(--txt)}
+  .wb-prog{height:4px;background:#181a1f;border-radius:2px;overflow:hidden;margin-top:2px}
+  .wb-prog > span{display:block;height:100%;background:linear-gradient(90deg,var(--brass),var(--teal))}
+
+  /* Activity & Comms Feed */
+  .feed-filter-row{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap;flex-shrink:0}
+  .feed-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;flex:1}
+  .feed-item{padding:7px 9px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);font-size:11px}
+  .feed-item.clickable{cursor:pointer}
+  .feed-item.clickable:hover{border-color:var(--brass)}
+  .feed-meta{display:flex;justify-content:space-between;gap:6px;font-size:9.5px;color:var(--faint);margin-bottom:3px}
+  .feed-tag{font-weight:700;text-transform:uppercase}
+
+  /* Terminal Peek */
+  .peek-bar{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-shrink:0}
+  #peek-select{flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--rule);
+    border-radius:5px;padding:4px 7px;font:inherit;font-size:11px;min-width:0}
+  #peek-term{flex:1;background:#040406;border:1px solid var(--line);border-radius:6px;padding:10px;
+    overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:10.5px;line-height:1.42;color:#d1d5db;margin:0}
+  .ansi-red{color:#f87171}.ansi-grn{color:#4ade80}.ansi-ylw{color:#facc15}
+  .ansi-blu{color:#60a5fa}.ansi-mag{color:#c084fc}.ansi-cyn{color:#38bdf8}.ansi-dim{color:#6b7280}
+
+  /* Bottom DVR Time-Travel Replay Bar */
+  #dvr-bar{display:none;align-items:center;gap:10px;padding:7px 16px;background:var(--panel);
+    border-top:1px solid var(--line);font-size:11px;z-index:18;flex-shrink:0}
+  #dvr-bar.show{display:flex}
+  .dvr-track-wrap{flex:1;position:relative;display:flex;align-items:center;min-width:140px;height:24px}
+  #dvr-range{width:100%;accent-color:var(--brass);cursor:pointer;margin:0;z-index:2;background:transparent}
+  #dvr-ticks{position:absolute;left:6px;right:6px;top:2px;height:5px;pointer-events:none}
+  .dvr-tick{position:absolute;width:2px;height:5px;border-radius:1px;transform:translateX(-1px)}
+  #dvr-label{color:var(--dim);font-size:10.5px;min-width:210px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* Multi-Target Campaign War Board Overlay */
+  #warboard{position:absolute;inset:0;background:rgba(1,1,2,.96);z-index:14;display:none;
+    flex-direction:column;padding:20px 24px;overflow-y:auto}
+  #warboard.show{display:flex}
+  .wb-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+  .wb-hdr h3{margin:0;font-size:14px;color:var(--brass);text-transform:uppercase;letter-spacing:.1em}
+  .wb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:12px}
+  .wb-card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:13px 15px;
+    cursor:pointer;display:flex;flex-direction:column;gap:8px}
+  .wb-card:hover{border-color:var(--brass);background:#131417}
+  .wb-card.current{border-color:var(--brass);box-shadow:inset 0 0 0 1px rgba(212,180,106,.4)}
+  .wb-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .wb-code{font-weight:700;font-size:13px;color:var(--txt)}
+  .wb-goal{font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wb-metrics{display:flex;flex-wrap:wrap;gap:6px;font-size:10.5px}
+
   .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-    color:var(--dim);font-size:13px;flex-direction:column;gap:10px}
-  /* svg node styles */
-  .node{cursor:pointer}
-  .node rect{transition:filter .15s,opacity .15s}
-  .node:hover rect{filter:brightness(1.22)}
-  .node.dim{opacity:.2}
-  .node .id{fill:#f7f8f8;font-weight:700;font-size:12px}
-  .node .desc{fill:rgba(247,248,248,.72);font-size:10.5px}
-  .node.goal rect{filter:drop-shadow(0 0 14px rgba(212,180,106,.55))}
-  .edge{fill:none;transition:opacity .15s,stroke-width .15s}
-  .edge.dim{opacity:.12}
-  .edge-label{cursor:pointer;transition:opacity .15s}
-  .edge-label.dim{opacity:.2}
-  .edge-label rect{transition:filter .15s}
-  .edge-label:hover rect{filter:brightness(1.3)}
+    color:var(--dim);font-size:13px;flex-direction:column;gap:10px;pointer-events:none}
+
+  /* SVG node & edge styling — zero continuous GPU animations */
+  .node,.frontier-node{cursor:pointer}
+  .node:hover rect.card-bg,.frontier-node:hover rect.card-bg{stroke:var(--brass-hover);stroke-width:1.8}
+  .node.pinned rect.card-bg,.frontier-node.pinned rect.card-bg{stroke:#fff;stroke-width:2.2}
+  .node.dim,.frontier-node.dim{opacity:.13}
+  .node .id{fill:#f7f8f8;font-weight:700;font-size:11px}
+  .edge{fill:none}
+  .edge.hi{stroke-width:2.6}
+  .edge.dim{opacity:.09}
+  .edge-label{cursor:pointer}
+  .edge-label.dim{opacity:.12}
+  .edge-label:hover rect{stroke:#fff}
 </style>
 </head>
 <body>
@@ -104,365 +242,2000 @@
     </svg>
     <div class="title"><span class="dot"></span>Hackerbane <span class="sub">bane</span></div>
   </div>
+  <button id="btn-warboard" style="display:none" title="Toggle Multi-Target Campaign War Board">⚔ war board</button>
   <span id="status" class="badge">active</span>
   <div class="goal">goal: <b id="goal-text">—</b></div>
   <div class="stats" id="stats"></div>
   <div class="live off" id="live"><span class="pulse"></span><span id="live-txt">static</span></div>
   <div class="ctrls">
-    <button id="btn-refresh" title="refetch &amp; redraw">↻</button>
-    <button id="btn-autorefresh" title="toggle auto-refresh">auto</button>
-    <button id="btn-fit" title="fit to screen">fit</button>
+    <button id="btn-dvr" title="Toggle Time-Travel Replay Scrubber">⏱ replay</button>
+    <button id="btn-export-svg" title="Download SVG graph snapshot">⬇ svg</button>
+    <button id="btn-refresh" title="Refetch graph now">↻</button>
+    <button id="btn-autorefresh" title="Toggle live 2s polling">live</button>
+    <button id="btn-fit" title="Fit graph to viewport (F)">fit</button>
   </div>
 </header>
-<main>
-  <svg id="svg" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <marker id="ah-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#27a644"/></marker>
-      <marker id="ah-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d4b46a"/></marker>
-      <marker id="ah-rose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e5484d"/></marker>
-      <marker id="ah-dim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa2b1"/></marker>
-      <linearGradient id="g-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#172554"/></linearGradient>
-      <linearGradient id="g-teal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27a644"/><stop offset="1" stop-color="#14532d"/></linearGradient>
-      <linearGradient id="g-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4b46a"/><stop offset="1" stop-color="#8a6a32"/></linearGradient>
-      <linearGradient id="g-violet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#4c1d95"/></linearGradient>
-      <linearGradient id="g-cyan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8912f"/><stop offset="1" stop-color="#5c4616"/></linearGradient>
-      <linearGradient id="g-host" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#1e3a8a"/></linearGradient>
-      <linearGradient id="g-service" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0ea5e9"/><stop offset="1" stop-color="#0c4a6e"/></linearGradient>
-      <linearGradient id="g-cred" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#581c87"/></linearGradient>
-      <linearGradient id="g-vuln" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5484d"/><stop offset="1" stop-color="#7f1d1d"/></linearGradient>
-      <linearGradient id="g-loot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4b46a"/><stop offset="1" stop-color="#78531b"/></linearGradient>
-      <linearGradient id="g-flag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27a644"/><stop offset="1" stop-color="#14532d"/></linearGradient>
-    </defs>
-    <g id="viewport">
-      <g id="edges"></g>
-      <g id="nodes"></g>
-    </g>
-  </svg>
-  <div class="empty" id="empty" style="display:none">
-    <div style="font-size:28px;color:var(--brass);opacity:.6">◯</div>
-    <div>no engagement graph yet</div>
-    <div style="opacity:.7">run <code style="color:var(--brass)">bane fact</code> / <code style="color:var(--brass)">bane intent</code> to add nodes</div>
+
+<div class="subbar">
+  <div class="search-wrap">
+    <input id="search-input" type="text" placeholder="Search / Enter to jump (/)" autocomplete="off" spellcheck="false" style="padding-right:52px;width:205px">
+    <span id="search-count"></span>
+    <span id="search-clear" title="Clear search">✕</span>
   </div>
-  <div class="floating" id="legend">
-    <h4>legend</h4>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#2563eb,#172554)"></span>seed fact</div>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#27a644,#14532d)"></span>derived fact</div>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#d4b46a,#8a6a32);box-shadow:0 0 8px rgba(212,180,106,.7)"></span>goal</div>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#3b82f6,#1e3a8a)"></span>host</div>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#0ea5e9,#0c4a6e)"></span>service</div>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#a855f7,#581c87)"></span>cred</div>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#e5484d,#7f1d1d)"></span>vuln</div>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#d4b46a,#78531b)"></span>loot</div>
-    <div class="row"><span class="nd" style="background:linear-gradient(180deg,#27a644,#14532d);box-shadow:0 0 8px rgba(39,166,68,.6)"></span>flag</div>
-    <div class="row"><span class="sw" style="background:#27a644"></span>done intent</div>
-    <div class="row"><span class="sw dashed" style="border-color:#d4b46a"></span>open intent</div>
-    <div class="row"><span class="sw dashed" style="border-color:#e6cc8a"></span>claimed</div>
-    <div class="row"><span class="sw dashed" style="border-color:#e5484d"></span>needs confirm</div>
+  <div class="seg-group" id="focus-group">
+    <span class="seg-lbl">focus:</span>
+    <button class="pill-btn active" data-focus="all" title="Shortcut: 1">All</button>
+    <button class="pill-btn" data-focus="frontier" title="Shortcut: 2">Active Frontier</button>
+    <button class="pill-btn" data-focus="chains" title="Shortcut: 3">Attack Chains</button>
   </div>
-  <div class="floating" id="detail">
-    <h4><span id="d-title">—</span><span class="close" id="d-close">✕</span></h4>
-    <div id="d-body"></div>
+  <div class="seg-group" id="kind-group">
+    <span class="seg-lbl">kind:</span>
+    <button class="pill-btn active" data-kind="all">All</button>
+    <button class="pill-btn" data-kind="vuln">Vuln/Finding</button>
+    <button class="pill-btn" data-kind="flag">Flag</button>
+    <button class="pill-btn" data-kind="cred">Cred</button>
+    <button class="pill-btn" data-kind="service">Host/Svc</button>
+    <button class="pill-btn" data-kind="unverified">Unverified</button>
   </div>
-</main>
+  <div class="subbar-spacer"></div>
+  <div id="ticker-pill" title="Latest campaign event — click to inspect"></div>
+  <div class="seg-group">
+    <button id="btn-open-feed" class="pill-btn" title="Open Activity &amp; Comms Feed">Activity Feed</button>
+    <button id="btn-open-peek" class="pill-btn" title="Open Read-Only Live Terminal Peek">Terminal Peek</button>
+  </div>
+</div>
+
+<div class="workspace">
+  <main>
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ah-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#27a644"/></marker>
+        <marker id="ah-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d4b46a"/></marker>
+        <marker id="ah-claimed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e6cc8a"/></marker>
+        <marker id="ah-rose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e5484d"/></marker>
+        <marker id="ah-dim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa2b1"/></marker>
+        <linearGradient id="g-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4ed8"/><stop offset="1" stop-color="#0f172a"/></linearGradient>
+        <linearGradient id="g-teal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f8838"/><stop offset="1" stop-color="#0d381c"/></linearGradient>
+        <linearGradient id="g-amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4b46a"/><stop offset="1" stop-color="#8a6a32"/></linearGradient>
+        <linearGradient id="g-cyan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8912f"/><stop offset="1" stop-color="#45330e"/></linearGradient>
+        <linearGradient id="g-host" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#172554"/></linearGradient>
+        <linearGradient id="g-service" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0284c7"/><stop offset="1" stop-color="#082f49"/></linearGradient>
+        <linearGradient id="g-cred" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9333ea"/><stop offset="1" stop-color="#3b0764"/></linearGradient>
+        <linearGradient id="g-vuln" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dc2626"/><stop offset="1" stop-color="#450a0a"/></linearGradient>
+        <linearGradient id="g-loot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c49a45"/><stop offset="1" stop-color="#4a330d"/></linearGradient>
+        <linearGradient id="g-flag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27a644"/><stop offset="1" stop-color="#0c3b1a"/></linearGradient>
+      </defs>
+      <g id="viewport">
+        <g id="edges"></g>
+        <g id="nodes"></g>
+      </g>
+    </svg>
+    <div class="empty" id="empty" style="display:none">
+      <div style="font-size:28px;color:var(--brass);opacity:.6">◯</div>
+      <div>no engagement graph yet</div>
+      <div style="opacity:.7">run <code style="color:var(--brass)">bane fact</code> / <code style="color:var(--brass)">bane intent</code> to add nodes</div>
+    </div>
+
+    <div class="floating" id="legend">
+      <h4 id="legend-toggle"><span>legend</span><span id="legend-caret">▾</span></h4>
+      <div class="legend-body">
+        <div class="row"><span class="nd" style="background:linear-gradient(180deg,#1d4ed8,#0f172a)"></span>seed fact</div>
+        <div class="row"><span class="nd" style="background:linear-gradient(180deg,#1f8838,#0d381c)"></span>derived fact</div>
+        <div class="row"><span class="nd" style="background:linear-gradient(180deg,#d4b46a,#8a6a32)"></span>goal</div>
+        <div class="row"><span class="nd" style="background:linear-gradient(180deg,#2563eb,#172554)"></span>host / <span style="color:#38bdf8">service</span></div>
+        <div class="row"><span class="nd" style="background:linear-gradient(180deg,#9333ea,#3b0764)"></span>cred</div>
+        <div class="row"><span class="nd" style="background:linear-gradient(180deg,#dc2626,#450a0a)"></span>vuln / finding</div>
+        <div class="row"><span class="nd" style="background:linear-gradient(180deg,#c49a45,#4a330d)"></span>loot</div>
+        <div class="row"><span class="nd" style="background:linear-gradient(180deg,#27a644,#0c3b1a)"></span>flag</div>
+        <div class="row"><span class="sw" style="background:#27a644"></span>concluded intent</div>
+        <div class="row"><span class="sw dashed" style="border-color:#e6cc8a"></span>active worker (claimed)</div>
+        <div class="row"><span class="sw dashed" style="border-color:#d4b46a"></span>open frontier</div>
+        <div class="row"><span class="sw dashed" style="border-color:#e5484d"></span>needs confirm / unverified</div>
+      </div>
+    </div>
+
+    <div class="floating" id="minimap-box">
+      <h4 id="mm-toggle"><span>minimap</span><span id="mm-caret">▾</span></h4>
+      <div class="mm-body">
+        <svg id="minimap" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet">
+          <g id="mm-nodes"></g>
+          <rect id="mm-vp" x="0" y="0" width="1000" height="700" fill="rgba(212,180,106,.08)" stroke="#d4b46a" stroke-width="14"/>
+        </svg>
+      </div>
+    </div>
+
+    <div id="warboard">
+      <div class="wb-hdr">
+        <h3>⚔ Campaign War Board</h3>
+        <button id="wb-close">Return to Graph (Esc)</button>
+      </div>
+      <div id="wb-summary" style="font-size:11.5px;color:var(--dim);margin-bottom:14px"></div>
+      <div class="wb-grid" id="wb-grid"></div>
+    </div>
+  </main>
+
+  <aside id="detail">
+    <div class="drawer-tabs">
+      <button class="d-tab active" data-tab="inspector">Inspector</button>
+      <button class="d-tab" data-tab="activity">Activity <span id="feed-count" style="color:var(--faint)"></span></button>
+      <button class="d-tab" data-tab="peek">Terminal Peek</button>
+      <span class="drawer-close" id="d-close" title="Close panel (Esc)">✕</span>
+    </div>
+    <div class="detail-subhdr" id="d-title">Select a node or edge</div>
+    <div class="tab-pane active" id="pane-inspector"></div>
+    <div class="tab-pane" id="pane-activity">
+      <div class="feed-filter-row" id="feed-filters">
+        <button class="pill-btn active" data-ff="all">All</button>
+        <button class="pill-btn" data-ff="facts">Facts</button>
+        <button class="pill-btn" data-ff="intents">Intents</button>
+        <button class="pill-btn" data-ff="comms">Hints &amp; Comms</button>
+      </div>
+      <div class="feed-list" id="feed-list"></div>
+    </div>
+    <div class="tab-pane" id="pane-peek">
+      <div class="peek-bar">
+        <select id="peek-select"><option value="">Discovering tmux panes...</option></select>
+        <button id="peek-follow" class="active" title="Toggle auto-scroll follow">⬇ follow</button>
+        <button id="peek-copy" title="Copy captured terminal buffer">copy</button>
+        <button id="peek-refresh" title="Capture now">↻</button>
+      </div>
+      <div id="peek-meta" style="font-size:10px;color:var(--faint);margin-bottom:6px;flex-shrink:0">Read-only observer — zero keystrokes sent</div>
+      <pre id="peek-term">Open this tab during a live tmux/commander run to watch read-only worker output.</pre>
+    </div>
+  </aside>
+</div>
+
+<div id="dvr-bar">
+  <button id="dvr-prev" title="Previous milestone">◀</button>
+  <button id="dvr-play" title="Play / Pause milestone replay">▶ Play</button>
+  <button id="dvr-next" title="Next milestone">▶|</button>
+  <button id="dvr-speed" title="Cycle replay speed">1x</button>
+  <div class="dvr-track-wrap">
+    <div id="dvr-ticks"></div>
+    <input id="dvr-range" type="range" min="0" max="0" value="0">
+  </div>
+  <div id="dvr-label">Live (latest)</div>
+  <button id="dvr-live" class="active" title="Exit replay and follow live graph">● Live</button>
+</div>
 
 <script>
-/* ---- data source: static-inline OR polling endpoint ---- */
+/* ---- endpoints & mode flags ---- */
 const INLINE = /*__GRAPH_JSON__*/ null /*__END__*/;
 const POLL_URL = "__POLL_URL__";
+const CAMPAIGN_URL = "__CAMPAIGN_URL__";
+const PEEK_URL = "__PEEK_URL__";
+
+const IS_LIVE_CAPABLE = Boolean(!INLINE && POLL_URL.startsWith("/"));
+const HAS_CAMPAIGN = Boolean(!INLINE && CAMPAIGN_URL.startsWith("/"));
+const HAS_PEEK = Boolean(!INLINE && PEEK_URL.startsWith("/"));
+const UNCHANGED = Symbol("unchanged");
+
+let currentTargetCode = "";
+let lastEtag = "", lastCampaignEtag = "";
+let latestRawGraph = null;
+let campaignData = null;
 
 async function fetchGraph(){
   if (INLINE) return INLINE;
-  if (!POLL_URL || POLL_URL === "__POLL_URL__") return null;
-  const r = await fetch(POLL_URL, {cache:"no-store"});
+  if (!IS_LIVE_CAPABLE) return null;
+  const url = currentTargetCode ? `${POLL_URL}?target=${encodeURIComponent(currentTargetCode)}` : POLL_URL;
+  const headers = lastEtag ? {"If-None-Match": lastEtag} : {};
+  const r = await fetch(url, {cache:"no-cache", headers});
+  if (r.status === 304) return UNCHANGED;
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const etag = r.headers.get("ETag");
+  if (etag) lastEtag = etag;
   return await r.json();
 }
 
-/* ---- layout: layered DAG ---- */
+async function fetchCampaign(){
+  if (!HAS_CAMPAIGN) return null;
+  const headers = lastCampaignEtag ? {"If-None-Match": lastCampaignEtag} : {};
+  const r = await fetch(CAMPAIGN_URL, {cache:"no-cache", headers});
+  if (r.status === 304) return UNCHANGED;
+  if (!r.ok) return null;
+  const etag = r.headers.get("ETag");
+  if (etag) lastCampaignEtag = etag;
+  return await r.json();
+}
+
+/* ---- card geometry ---- */
+const NW = 236, NH = 74, GAPX = 142, GAPY = 24, PADX = 48, PADY = 42;
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function esc(s){return String(s??"").replace(/[<&>"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));}
+function trunc(s,n){s=String(s||"");return s.length>n?s.slice(0,n-1)+"…":s;}
+function numSort(a,b){return a.localeCompare(b,undefined,{numeric:true});}
+
+/* ---- O(V log V + E) layered DAG layout with frontier slots & barycenter ordering ---- */
 function layout(g){
   const facts = g.facts || [];
   const intents = g.intents || [];
-  if (!facts.length) return {nodes:[], edges:[], width:0, height:0};
+  if (!facts.length) return {pos:{}, edges:[], frontierNodes:[], width:0, height:0, byId:{}, intentsById:{}};
 
-  const byId = {}; facts.forEach(f=>byId[f.id]=f);
+  const byId = {}; facts.forEach(f=>{ byId[f.id] = f; });
+  const intentsById = {}; intents.forEach(i=>{ intentsById[i.id] = i; });
 
-  // rank = longest dependency chain to this fact
-  const rank = {}; facts.forEach(f=>rank[f.id]=0);
-  let changed=true, iter=0;
-  while(changed && iter++ < facts.length+5){
-    changed=false;
-    intents.forEach(i=>{
+  const rank = {}; facts.forEach(f=>{ rank[f.id] = 0; });
+  let changed = true, iter = 0;
+  while(changed && iter++ < facts.length + 5){
+    changed = false;
+    for(let k = 0; k < intents.length; k++){
+      const i = intents[k];
       if(i.to && byId[i.to]){
-        const m = Math.max(-1, ...(i.from||[]).map(f=>rank[f] ?? 0));
-        if((rank[i.to] ?? 0) < m+1){ rank[i.to]=m+1; changed=true; }
+        let m = -1;
+        const fr = i.from || [];
+        for(let j = 0; j < fr.length; j++){
+          const r = rank[fr[j]] ?? 0;
+          if(r > m) m = r;
+        }
+        if((rank[i.to] ?? 0) < m + 1){ rank[i.to] = m + 1; changed = true; }
       }
-    });
+    }
   }
-  // group by column
-  const cols = {};
-  facts.forEach(f=>{ const r=rank[f.id]||0; (cols[r]=cols[r]||[]).push(f.id); });
-  // maxRank is the largest column INDEX (0-based); #columns = maxRank+1.
-  const maxRank = Math.max(0, ...Object.keys(cols).map(Number));
-  const colCount = maxRank + 1;
 
-  // geometry
-  const NW=205, NH=64, GAPX=80, GAPY=28, PADX=50, PADY=40;
-  const pos = {};
-  Object.keys(cols).sort((a,b)=>a-b).forEach(r=>{
-    const ids = cols[r];
-    // keep creation/id order stable
-    ids.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-    const startY = PADY;
-    ids.forEach((id,k)=>{ pos[id]={x:PADX + r*(NW+GAPX), y:startY + k*(NH+GAPY), r:Number(r)}; });
+  const frontierNodes = [];
+  const itemParents = {}, itemChildren = {};
+  facts.forEach(f=>{ itemParents[f.id] = []; itemChildren[f.id] = []; });
+
+  for(let k = 0; k < intents.length; k++){
+    const i = intents[k];
+    const srcs = (i.from || []).filter(s => byId[s]);
+    if(i.to && byId[i.to]){
+      for(let j = 0; j < srcs.length; j++){
+        itemParents[i.to].push(srcs[j]);
+        itemChildren[srcs[j]].push(i.to);
+      }
+    } else if(srcs.length){
+      const vKey = "open:" + i.id;
+      let maxP = 0;
+      for(let j = 0; j < srcs.length; j++){
+        if((rank[srcs[j]] || 0) > maxP) maxP = rank[srcs[j]] || 0;
+      }
+      rank[vKey] = maxP + 1;
+      itemParents[vKey] = srcs.slice();
+      itemChildren[vKey] = [];
+      for(let j = 0; j < srcs.length; j++) itemChildren[srcs[j]].push(vKey);
+      frontierNodes.push({key: vKey, intent: i});
+    }
+  }
+
+  let maxNonGoalRank = 0;
+  Object.keys(rank).forEach(k=>{
+    if(k !== "goal" && rank[k] > maxNonGoalRank) maxNonGoalRank = rank[k];
   });
-  const maxColLen = Math.max(1, ...Object.values(cols).map(a=>a.length));
-  const height = maxColLen*(NH+GAPY)+PADY*2;
-  // width must fit the rightmost column node: (colCount-1) gaps + 1 node width
-  const width = PADX*2 + (colCount-1)*(NW+GAPX) + NW;
+  if(byId["goal"] && facts.length > 1 && (itemParents["goal"] || []).length === 0){
+    rank["goal"] = maxNonGoalRank + 1;
+  }
 
-  // edges from intents
+  const cols = {};
+  facts.forEach(f=>{ const r = rank[f.id] || 0; (cols[r] = cols[r] || []).push(f.id); });
+  frontierNodes.forEach(fn=>{ const r = rank[fn.key] || 0; (cols[r] = cols[r] || []).push(fn.key); });
+
+  const colRanks = Object.keys(cols).map(Number).sort((a,b)=>a-b);
+  colRanks.forEach(r => cols[r].sort(numSort));
+
+  const slotOf = {};
+  const updateSlots = (r)=>{ const arr = cols[r]; for(let idx=0; idx<arr.length; idx++) slotOf[arr[idx]] = idx; };
+  colRanks.forEach(updateSlots);
+
+  const sortColByNeighbors = (r, neighborMap)=>{
+    const arr = cols[r];
+    if(!arr || arr.length <= 1) return;
+    const bary = {};
+    for(let idx = 0; idx < arr.length; idx++){
+      const k = arr[idx];
+      const nbrs = neighborMap[k] || [];
+      if(!nbrs.length){ bary[k] = idx; continue; }
+      let sum = 0, cnt = 0;
+      for(let j = 0; j < nbrs.length; j++){
+        if(slotOf[nbrs[j]] !== undefined){ sum += slotOf[nbrs[j]]; cnt++; }
+      }
+      bary[k] = cnt ? (sum / cnt) : idx;
+    }
+    arr.sort((a,b)=>{
+      const d = bary[a] - bary[b];
+      return Math.abs(d) > 1e-4 ? d : numSort(a,b);
+    });
+    updateSlots(r);
+  };
+
+  for(let i = 1; i < colRanks.length; i++) sortColByNeighbors(colRanks[i], itemParents);
+  for(let i = colRanks.length - 2; i >= 0; i--) sortColByNeighbors(colRanks[i], itemChildren);
+  for(let i = 1; i < colRanks.length; i++) sortColByNeighbors(colRanks[i], itemParents);
+
+  const maxColLen = Math.max(1, ...colRanks.map(r => cols[r].length));
+  const totalInnerH = maxColLen * NH + (maxColLen - 1) * GAPY;
+  const pos = {};
+  colRanks.forEach((r, colIdx)=>{
+    const ids = cols[r];
+    const colH = ids.length * NH + (ids.length - 1) * GAPY;
+    const offsetY = PADY + Math.max(0, Math.floor((totalInnerH - colH) / 2));
+    const x = PADX + colIdx * (NW + GAPX);
+    for(let k = 0; k < ids.length; k++){
+      pos[ids[k]] = {x, y: offsetY + k * (NH + GAPY), r: colIdx};
+    }
+  });
+
+  const colCount = Math.max(1, colRanks.length);
+  const width = PADX * 2 + (colCount - 1) * (NW + GAPX) + NW;
+  const height = totalInnerH + PADY * 2;
+
   const edges = [];
   intents.forEach(i=>{
-    const tgt = i.to;
-    (i.from||[]).forEach(src=>{
-      if(pos[src] && (tgt && pos[tgt])){
-        edges.push({from:src, to:tgt, intent:i});
-      } else if(pos[src] && !tgt){
-        // open intent -> dangle toward a virtual point on next column
-        const r = (rank[src]||0)+1;
-        edges.push({from:src, to:null, intent:i, vx:PADX + r*(NW+GAPX), vy:pos[src].y+NH/2});
-      }
+    const tgtKey = (i.to && pos[i.to]) ? i.to : (pos["open:" + i.id] ? ("open:" + i.id) : null);
+    if(!tgtKey) return;
+    const srcs = (i.from || []).filter(s => pos[s]);
+    srcs.forEach((src, sIdx)=>{
+      edges.push({
+        from: src,
+        toKey: tgtKey,
+        isOpen: !i.to,
+        showPill: !(!i.to && sIdx > 0),
+        intent: i,
+      });
     });
   });
-  return {pos, edges, width, height, byId, cols, rank};
+
+  return {pos, edges, frontierNodes, width, height, byId, intentsById};
 }
 
-function factKind(f, intents, g){
-  if(f.id==="goal") return "goal";
-  if(f.kind && f.kind!=="note") return f.kind;   // typed fact: host/service/cred/vuln/loot/flag
+/* ---- O(V + E) precomputed causal lineage ---- */
+let lineage = null;
+function buildLineage(g){
+  const upF = {}, downF = {}, inI = {}, outI = {};
+  (g.facts || []).forEach(f=>{ upF[f.id]=[]; downF[f.id]=[]; inI[f.id]=[]; outI[f.id]=[]; });
+  (g.intents || []).forEach(i=>{
+    const srcs = i.from || [];
+    const tgt = i.to;
+    srcs.forEach(s=>{
+      if(outI[s]) outI[s].push(i.id);
+      if(tgt && downF[s] && upF[tgt]){
+        downF[s].push(tgt);
+        upF[tgt].push(s);
+      }
+    });
+    if(tgt && inI[tgt]) inI[tgt].push(i.id);
+  });
+  return {upF, downF, inI, outI, intents: g.intents || []};
+}
+
+function traceUpstreamOnly(fid, keepFacts, keepIntents){
+  keepFacts.add(fid);
+  if(!lineage) return;
+  const q = [fid];
+  while(q.length){
+    const cur = q.pop();
+    for(const iid of (lineage.inI[cur] || [])){
+      keepIntents.add(iid);
+      const it = window.__fgIdx.intentsById[iid];
+      if(it){
+        for(const p of (it.from || [])){
+          if(!keepFacts.has(p)){ keepFacts.add(p); q.push(p); }
+        }
+      }
+    }
+  }
+}
+
+function traceFromFact(fid){
+  const keepFacts = new Set([fid]);
+  const keepIntents = new Set();
+  if(!lineage) return {keepFacts, keepIntents};
+  traceUpstreamOnly(fid, keepFacts, keepIntents);
+  const qDown = [fid], seenDown = new Set([fid]);
+  while(qDown.length){
+    const cur = qDown.pop();
+    for(const iid of (lineage.outI[cur] || [])){
+      keepIntents.add(iid);
+      const it = window.__fgIdx.intentsById[iid];
+      if(it && it.to && !seenDown.has(it.to)){
+        seenDown.add(it.to); keepFacts.add(it.to); qDown.push(it.to);
+      }
+    }
+  }
+  return {keepFacts, keepIntents};
+}
+
+function traceFromIntent(iid){
+  const keepFacts = new Set();
+  const keepIntents = new Set([iid]);
+  const it = window.__fgIdx && window.__fgIdx.intentsById[iid];
+  if(!it) return {keepFacts, keepIntents};
+  for(const s of (it.from || [])) traceUpstreamOnly(s, keepFacts, keepIntents);
+  if(it.to){
+    const q = [it.to], seen = new Set([it.to]);
+    while(q.length){
+      const cur = q.pop();
+      keepFacts.add(cur);
+      for(const ci of (lineage.outI[cur] || [])){
+        keepIntents.add(ci);
+        const cit = window.__fgIdx.intentsById[ci];
+        if(cit && cit.to && !seen.has(cit.to)){ seen.add(cit.to); q.push(cit.to); }
+      }
+    }
+  }
+  return {keepFacts, keepIntents};
+}
+
+/* ---- Time-Travel DVR milestone extraction & historical graph slicing ---- */
+let dvrOpen = false, dvrLive = true, dvrPlaying = false, dvrTimer = null;
+let dvrSpeedIdx = 0;
+const DVR_SPEEDS = [{lbl:"1x", ms:650}, {lbl:"2.5x", ms:260}, {lbl:"6x", ms:110}];
+let dvrMilestones = []; // [{ts, label, color}]
+
+function buildMilestones(g){
+  if(!g) return [];
+  const raw = [];
+  (g.facts || []).forEach(f=>{
+    if(f.id === "goal") return;
+    if(f.created_at){
+      const col = (f.kind === "vuln" || f.kind === "finding") ? "#e5484d"
+                : (f.kind === "flag" ? "#27a644" : "");
+      raw.push({ts: f.created_at, label: `fact ${f.id}: ${trunc(f.title || f.description, 34)}`, color: col});
+    }
+  });
+  (g.intents || []).forEach(i=>{
+    if(i.created_at) raw.push({ts: i.created_at, label: `intent ${i.id} proposed`, color: ""});
+    if(i.claimed_at) raw.push({ts: i.claimed_at, label: `${i.id} claimed by ${i.worker || "worker"}`, color: "#e6cc8a"});
+    if(i.concluded_at){
+      const col = i.to === "goal" ? "#d4b46a" : "";
+      raw.push({ts: i.concluded_at, label: `${i.id} -> ${i.to}`, color: col});
+    }
+  });
+  (g.hints || []).forEach(h=>{
+    if(h.created_at) raw.push({ts: h.created_at, label: `hint ${h.id}: ${trunc(h.content, 30)}`, color: "#c084fc"});
+  });
+  raw.sort((a,b) => a.ts.localeCompare(b.ts));
+  // Deduplicate identical timestamps while keeping strongest highlight color
+  const dedup = [];
+  for(let k = 0; k < raw.length; k++){
+    const prev = dedup[dedup.length - 1];
+    if(prev && prev.ts === raw[k].ts){
+      prev.label = raw[k].label;
+      if(raw[k].color) prev.color = raw[k].color;
+    } else {
+      dedup.push({...raw[k]});
+    }
+  }
+  return dedup;
+}
+
+function sliceGraphAt(g, cutoffIso){
+  if(!g || !cutoffIso) return g;
+  const facts = (g.facts || []).filter(f => f.id === "goal" || !f.created_at || f.created_at <= cutoffIso);
+  const factIds = new Set(facts.map(f => f.id));
+  const intents = [];
+  (g.intents || []).forEach(i=>{
+    if(i.created_at && i.created_at > cutoffIso) return;
+    if(!(i.from || []).every(fid => factIds.has(fid))) return;
+    const copy = {...i};
+    if(copy.concluded_at && copy.concluded_at > cutoffIso){
+      copy.to = null;
+      copy.concluded_at = null;
+      if(copy.claimed_at && copy.claimed_at <= cutoffIso){
+        copy.status = "claimed";
+      } else {
+        copy.status = "open";
+        copy.worker = null;
+      }
+    } else if(copy.to && !factIds.has(copy.to)){
+      copy.to = null;
+      copy.status = (copy.claimed_at && copy.claimed_at <= cutoffIso) ? "claimed" : "open";
+    }
+    intents.push(copy);
+  });
+  const goalReached = intents.some(i => i.to === "goal");
+  const hints = (g.hints || []).filter(h => !h.created_at || h.created_at <= cutoffIso);
+  return {
+    ...g,
+    project: {...(g.project || {}), status: goalReached ? "completed" : "active"},
+    facts,
+    intents,
+    open_intents: intents.filter(x => !x.to),
+    done_intents: intents.filter(x => x.to),
+    hints,
+  };
+}
+
+/* ---- styling helpers ---- */
+function factKind(f){
+  if(f.id === "goal") return "goal";
+  if(f.kind && f.kind !== "note") return f.kind;
   if(!f.source_intent) return "seed";
   return "derived";
 }
 
 function statusColor(i){
-  if(i.to==="goal"||i.to) return "#27a644";
+  if(i.to === "goal" || i.to) return "#27a644";
   if(i.requires_confirmation && !i.confirmed_at) return "#e5484d";
-  if(i.status==="claimed") return "#e6cc8a";
-  if(i.to===null) return "#d4b46a"; // open
+  if(i.status === "claimed") return "#e6cc8a";
+  if(i.to === null) return "#d4b46a";
   return "#9aa2b1";
 }
 
-function esc(s){return (s||"").replace(/[<&>]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));}
-function trunc(s,n){s=s||"";return s.length>n?s.slice(0,n-1)+"…":s;}
+function markerName(col){
+  if(col === "#27a644") return "ah-teal";
+  if(col === "#e6cc8a") return "ah-claimed";
+  if(col === "#d4b46a") return "ah-amber";
+  if(col === "#e5484d") return "ah-rose";
+  return "ah-dim";
+}
 
-function nodeFill(kind){return {seed:"url(#g-blue)",derived:"url(#g-teal)",goal:"url(#g-amber)",
-  host:"url(#g-host)",service:"url(#g-service)",cred:"url(#g-cred)",vuln:"url(#g-vuln)",loot:"url(#g-loot)",flag:"url(#g-flag)"}[kind]||"url(#g-cyan)";}
+function nodeFill(kind){
+  return {
+    seed:"url(#g-blue)", derived:"url(#g-teal)", goal:"url(#g-amber)",
+    host:"url(#g-host)", service:"url(#g-service)", cred:"url(#g-cred)",
+    vuln:"url(#g-vuln)", finding:"url(#g-vuln)", loot:"url(#g-loot)", flag:"url(#g-flag)"
+  }[kind] || "url(#g-cyan)";
+}
 
+function mmNodeColor(kind, isClaimed){
+  if(isClaimed) return "#e6cc8a";
+  return {
+    goal:"#d4b46a", vuln:"#e5484d", finding:"#e5484d", flag:"#27a644",
+    cred:"#a855f7", host:"#3b82f6", service:"#38bdf8", loot:"#d4b46a"
+  }[kind] || "#475569";
+}
+
+function formatElapsed(isoStr){
+  if(!isoStr) return "";
+  const ms = Date.now() - Date.parse(isoStr);
+  if(!Number.isFinite(ms) || ms < 0) return "0s";
+  const s = Math.floor(ms / 1000);
+  if(s < 60) return s + "s";
+  const m = Math.floor(s / 60), rem = s % 60;
+  if(m < 60) return m + "m" + String(rem).padStart(2,"0") + "s";
+  const h = Math.floor(m / 60);
+  return h + "h" + String(m % 60).padStart(2,"0") + "m";
+}
+
+function formatBudgetLeft(deadlineEpoch){
+  if(!deadlineEpoch) return "";
+  const s = Math.floor(deadlineEpoch - Date.now() / 1000);
+  if(s <= 0) return "OVER";
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h${String(m).padStart(2,"0")}m` : `${m}m${String(s % 60).padStart(2,"0")}s`;
+}
+
+function factBadgeInfo(f, isNew){
+  const d = f.data || {};
+  if(d.verification === "failed") return {txt:"UNVERIFIED", bg:"#450a0a", fg:"#fca5a5", br:"#e5484d"};
+  if(f.kind === "vuln" || f.kind === "finding"){
+    const sev = String(d.severity || "").toLowerCase();
+    if(sev === "critical") return {txt:"CRIT", bg:"#450a0a", fg:"#fca5a5", br:"#dc2626"};
+    if(sev === "high") return {txt:"HIGH", bg:"#431407", fg:"#fdba74", br:"#ea580c"};
+    if(sev === "medium") return {txt:"MED", bg:"#422006", fg:"#fde047", br:"#ca8a04"};
+    if(sev === "low") return {txt:"LOW", bg:"#0f172a", fg:"#93c5fd", br:"#2563eb"};
+  }
+  if(f.kind === "flag"){
+    const st = String(d.status || "recorded").toUpperCase();
+    return st === "REJECTED"
+      ? {txt:"REJECTED", bg:"#450a0a", fg:"#fca5a5", br:"#e5484d"}
+      : {txt:trunc(st,10), bg:"#052e16", fg:"#86efac", br:"#27a644"};
+  }
+  if((f.kind === "service" || f.kind === "host") && (d.port || d.host)){
+    const hp = d.port ? (d.host ? `${trunc(d.host,10)}:${d.port}` : `:${d.port}`) : trunc(d.host, 13);
+    return {txt:hp, bg:"#082f49", fg:"#bae6fd", br:"#0284c7"};
+  }
+  if(isNew) return {txt:"NEW", bg:"#052e16", fg:"#86efac", br:"#27a644"};
+  if(d.verification === "verified") return {txt:"✓ VERIFIED", bg:"#052e16", fg:"#86efac", br:"#27a644"};
+  if(f.doc) return {txt:"DOC", bg:"rgba(212,180,106,.14)", fg:"#e6cc8a", br:"rgba(212,180,106,.45)"};
+  return null;
+}
+
+function svgElMake(tag, attrs){
+  const el = document.createElementNS(SVG_NS, tag);
+  for(const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+
+/* ---- filter, search, pinned state & 1Hz clock ---- */
+let graphBounds = {x:0, y:0, w:1000, h:700}, hasInitialFit = false;
+let prevSeenIds = null, recentNewIds = new Set();
+let pinnedSelection = null;
+let activeClockTargets = [];
+let deadlinePillEl = null, deadlineEpochVal = null;
+let clockTimer = null;
+
+let filterQuery = "", focusMode = "all", kindFilter = "all";
+let searchHits = [], searchHitIdx = 0;
+let activeDrawerTab = "inspector", feedFilter = "all";
+
+function syncWorkerClock(){
+  if(clockTimer){ clearInterval(clockTimer); clockTimer = null; }
+  const needClock = (activeClockTargets.length > 0 || deadlinePillEl !== null) && dvrLive && !document.hidden;
+  if(!needClock) return;
+  clockTimer = setInterval(()=>{
+    if(document.hidden) return;
+    for(let i = 0; i < activeClockTargets.length; i++){
+      activeClockTargets[i].el.textContent = formatElapsed(activeClockTargets[i].iso);
+    }
+    if(deadlinePillEl && deadlineEpochVal){
+      deadlinePillEl.textContent = "⏳ " + formatBudgetLeft(deadlineEpochVal);
+    }
+  }, 1000);
+}
+
+/* ---- compute active Search / Focus / Kind filter mask ---- */
+function computeFilterTrace(g, L){
+  const hasSearch = filterQuery.length > 0;
+  const hasFocus = focusMode !== "all";
+  const hasKind = kindFilter !== "all";
+  if(!hasSearch && !hasFocus && !hasKind) return null;
+
+  const keepFacts = new Set(), keepIntents = new Set();
+  const q = filterQuery.toLowerCase();
+
+  const matchesKind = (f)=>{
+    if(!hasKind) return true;
+    const k = f.kind || "";
+    if(kindFilter === "vuln") return k === "vuln" || k === "finding";
+    if(kindFilter === "service") return k === "service" || k === "host";
+    if(kindFilter === "unverified") return (f.data || {}).verification === "failed";
+    return k === kindFilter;
+  };
+
+  const matchesSearchFact = (f)=>{
+    if(!hasSearch) return true;
+    const dStr = f.data ? JSON.stringify(f.data).toLowerCase() : "";
+    return (f.id || "").toLowerCase().includes(q)
+      || (f.title || "").toLowerCase().includes(q)
+      || (f.description || "").toLowerCase().includes(q)
+      || (f.kind || "").toLowerCase().includes(q)
+      || (f.creator || "").toLowerCase().includes(q)
+      || dStr.includes(q);
+  };
+
+  const matchesSearchIntent = (i)=>{
+    if(!hasSearch) return true;
+    return (i.id || "").toLowerCase().includes(q)
+      || (i.title || "").toLowerCase().includes(q)
+      || (i.description || "").toLowerCase().includes(q)
+      || (i.worker || "").toLowerCase().includes(q);
+  };
+
+  if(focusMode === "frontier"){
+    (g.intents || []).forEach(i=>{
+      if(!i.to && (!hasSearch || matchesSearchIntent(i))){
+        keepIntents.add(i.id);
+        (i.from || []).forEach(fid => { if(matchesKind(L.byId[fid] || {})) keepFacts.add(fid); });
+      }
+    });
+    return {keepFacts, keepIntents};
+  }
+
+  if(focusMode === "chains"){
+    const highValue = new Set(["vuln","finding","cred","loot","flag"]);
+    (g.facts || []).forEach(f=>{
+      if(f.title === "abandoned") return;
+      if((f.id === "goal" || highValue.has(f.kind || "")) && matchesKind(f) && matchesSearchFact(f)){
+        traceUpstreamOnly(f.id, keepFacts, keepIntents);
+      }
+    });
+    return {keepFacts, keepIntents};
+  }
+
+  // Standard Search and/or Kind filter (include upstream lineage of hits for context)
+  searchHits = [];
+  (g.facts || []).forEach(f=>{
+    if(f.id === "goal" && !hasSearch && hasKind) return;
+    if(matchesKind(f) && matchesSearchFact(f)){
+      keepFacts.add(f.id);
+      if(hasSearch) searchHits.push({type:"fact", id:f.id});
+      if(hasKind && !hasSearch) traceUpstreamOnly(f.id, keepFacts, keepIntents);
+    }
+  });
+  (g.intents || []).forEach(i=>{
+    if(hasSearch && !hasKind && matchesSearchIntent(i)){
+      keepIntents.add(i.id);
+      searchHits.push({type:"intent", id:i.id});
+      (i.from || []).forEach(fid => keepFacts.add(fid));
+      if(i.to) keepFacts.add(i.to);
+    } else if(keepFacts.has(i.to) && (i.from || []).some(fid => keepFacts.has(fid))){
+      keepIntents.add(i.id);
+    }
+  });
+  const scEl = document.getElementById("search-count");
+  if(scEl) scEl.textContent = hasSearch ? (searchHits.length ? `${Math.min(searchHitIdx + 1, searchHits.length)}/${searchHits.length}` : "0/0") : "";
+  return {keepFacts, keepIntents};
+}
+
+/* ---- main SVG renderer ---- */
 function render(g){
-  const $ = id=>document.getElementById(id);
+  const $ = id => document.getElementById(id);
   window.__fg = g;
-  if(!g){ $("empty").style.display="flex"; return; }
-  const project = g.project||{};
-  $("status").textContent = project.status||"active";
-  $("status").className = "badge "+(project.status||"active");
-  $("goal-text").textContent = project.goal||"—";
-  const fc=(g.facts||[]).length, oi=(g.intents||[]).filter(x=>!x.to).length, di=(g.intents||[]).length-oi, hc=(g.hints||[]).length;
-  $("stats").innerHTML = `<span><b>${fc}</b> facts</span><span><b>${oi}</b> open</span><span><b>${di}</b> done</span><span><b>${hc}</b> hints</span>`;
+  activeClockTargets = [];
+  deadlinePillEl = null;
+
+  if(!g){ $("empty").style.display = "flex"; syncWorkerClock(); return; }
+  const project = g.project || {};
+  const telem = g.telemetry || {};
+  const paneTiers = telem.pane_tiers || {};
+
+  $("status").textContent = project.status || "active";
+  $("status").className = "badge " + (project.status || "active");
+  const tgtPrefix = currentTargetCode ? `[${currentTargetCode}] ` : "";
+  $("goal-text").textContent = tgtPrefix + (project.goal || "—");
+
+  const facts = g.facts || [];
+  const intents = g.intents || [];
+  const hints = g.hints || [];
+  const openIntents = intents.filter(x => !x.to);
+  const claimedIntents = openIntents.filter(x => x.status === "claimed");
+  const doneCount = intents.length - openIntents.length;
+
+  let vulnCnt = 0, flagCnt = 0, verOk = 0, verFail = 0;
+  facts.forEach(f=>{
+    if(f.kind === "vuln" || f.kind === "finding") vulnCnt++;
+    if(f.kind === "flag") flagCnt++;
+    const v = (f.data || {}).verification;
+    if(v === "verified") verOk++;
+    else if(v === "failed") verFail++;
+  });
+
+  if(dvrLive){
+    const curIds = new Set();
+    facts.forEach(f => curIds.add("f:" + f.id));
+    intents.forEach(i => curIds.add("i:" + i.id));
+    if(prevSeenIds !== null){
+      recentNewIds = new Set();
+      curIds.forEach(k => { if(!prevSeenIds.has(k)) recentNewIds.add(k); });
+    }
+    prevSeenIds = curIds;
+  }
+
+  // Telemetry HUD pills in header
+  const hud = [];
+  if(claimedIntents.length) hud.push(`<span class="hud-pill work"><b>⚡ ${claimedIntents.length}</b> working</span>`);
+  if(vulnCnt) hud.push(`<span class="hud-pill vuln"><b>${vulnCnt}</b> vuln/finding</span>`);
+  if(flagCnt) hud.push(`<span class="hud-pill flag"><b>🏁 ${flagCnt}</b> flag${flagCnt===1?"":"s"}</span>`);
+  if(verOk || verFail) hud.push(`<span class="hud-pill">✓${verOk}${verFail?` / <b style="color:#fca5a5">⚠${verFail}</b>`:""}</span>`);
+  hud.push(`<span><b>${facts.length}</b> facts</span>`);
+  hud.push(`<span><b>${openIntents.length}</b> open</span>`);
+  hud.push(`<span><b>${doneCount}</b> done</span>`);
+  if(hints.length){
+    hud.push(`<span class="hud-pill click" id="btn-hints" title="Inspect hints"><b>${hints.length}</b> hint${hints.length===1?"":"s"}</span>`);
+  }
+  const rt = telem.runtime || {};
+  if(rt.model || rt.key_pool_size){
+    const mShort = rt.model ? trunc(rt.model, 16) : "";
+    const kShort = rt.key_pool_size ? `🔑${Math.max(0, rt.key_pool_size - (rt.rotations_1h || 0))}/${rt.key_pool_size}` : "";
+    hud.push(`<span class="hud-pill" title="Active model &amp; key-pool health">${esc([mShort, kShort].filter(Boolean).join(" · "))}</span>`);
+  }
+  deadlineEpochVal = telem.deadline_epoch || null;
+  if(deadlineEpochVal){
+    hud.push(`<span class="hud-pill clock" id="hud-deadline">⏳ ${esc(formatBudgetLeft(deadlineEpochVal))}</span>`);
+  }
+  $("stats").innerHTML = hud.join("");
+  deadlinePillEl = $("hud-deadline");
+  const btnHints = $("btn-hints");
+  if(btnHints) btnHints.onclick = () => showHints(g);
 
   const L = layout(g);
-  if(!L.pos || !Object.keys(L.pos).length){ $("empty").style.display="flex"; return; }
-  $("empty").style.display="none";
+  window.__fgIdx = L;
+  lineage = buildLineage(g);
 
-  const svg=$("svg"), vp=$("viewport");
-  svg.setAttribute("viewBox",`0 0 ${L.width} ${L.height}`);
+  if(!L.pos || !Object.keys(L.pos).length){
+    $("empty").style.display = "flex";
+    $("edges").replaceChildren();
+    $("nodes").replaceChildren();
+    $("mm-nodes").replaceChildren();
+    syncWorkerClock();
+    renderActivityFeed(g);
+    return;
+  }
+  $("empty").style.display = "none";
+  graphBounds = {x:0, y:0, w:L.width, h:L.height};
 
-  // edges
-  const eg=$("edges"); eg.innerHTML="";
-  L.edges.forEach((e,idx)=>{
-    const s=L.pos[e.from];
-    const x1=s.x+190, y1=s.y+58/2;
-    let x2,y2;
-    if(e.to){ const t=L.pos[e.to]; x2=t.x; y2=t.y+58/2; }
-    else { x2=e.vx; y2=e.vy; }
-    const mx=(x1+x2)/2;
-    const col=statusColor(e.intent);
-    const dash = e.intent.to===null ? "6 5" : null;
-    const mk = e.intent.to===null ? "" : `marker-end="url(#ah-${col==='#27a644'?'teal':col==='#d4b46a'?'amber':col==='#e5484d'?'rose':'dim'})"`;
-    const path=`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
-    const p=document.createElementNS("http://www.w3.org/2000/svg","path");
-    p.setAttribute("d",path); p.setAttribute("stroke",col);
-    p.setAttribute("stroke-width", e.intent.to===null?1.6:2);
-    p.setAttribute("fill","none");
-    if(dash)p.setAttribute("stroke-dasharray",dash);
-    if(mk)p.setAttribute("marker-end",`url(#ah-${col==='#27a644'?'teal':col==='#d4b46a'?'amber':col==='#e5484d'?'rose':'dim'})`);
-    p.setAttribute("class","edge"); p.dataset.intent=e.intent.id;
-    eg.appendChild(p);
+  // 1) Edges
+  const edgeFrag = document.createDocumentFragment();
+  L.edges.forEach(e=>{
+    const s = L.pos[e.from], t = L.pos[e.toKey];
+    if(!s || !t) return;
+    const x1 = s.x + NW, y1 = s.y + NH / 2;
+    const x2 = t.x,      y2 = t.y + NH / 2;
+    const dx = Math.max(42, (x2 - x1) * 0.5);
+    const col = statusColor(e.intent);
+    const p = svgElMake("path", {
+      d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`,
+      stroke: col,
+      "stroke-width": e.intent.status === "claimed" ? "2.3" : (e.isOpen ? "1.6" : "2"),
+      "marker-end": `url(#${markerName(col)})`,
+      class: "edge",
+    });
+    if(e.isOpen) p.setAttribute("stroke-dasharray", e.intent.status === "claimed" ? "8 4" : "5 5");
+    p.dataset.intent = e.intent.id;
+    edgeFrag.appendChild(p);
 
-    // midpoint label pill — shows the intent title (or id)
-    const lx=mx, ly=(y1+y2)/2;
-    const label = e.intent.title || e.intent.id;
-    const pill=document.createElementNS("http://www.w3.org/2000/svg","g");
-    pill.setAttribute("class","edge-label"); pill.dataset.intent=e.intent.id;
-    pill.setAttribute("transform",`translate(${lx},${ly})`);
-    const w=Math.max(40, label.length*9+12);
-    const r=document.createElementNS("http://www.w3.org/2000/svg","rect");
-    r.setAttribute("x",-w/2);r.setAttribute("y",-10);r.setAttribute("width",w);r.setAttribute("height",20);
-    r.setAttribute("rx",6); r.setAttribute("fill","#08080a"); r.setAttribute("stroke",col); r.setAttribute("stroke-width",1);
-    const t=document.createElementNS("http://www.w3.org/2000/svg","text");
-    t.setAttribute("text-anchor","middle"); t.setAttribute("y",5); t.setAttribute("fill",col);
-    t.setAttribute("font-size","11"); t.setAttribute("font-weight","700");
-    t.textContent=label;
-    pill.appendChild(r); pill.appendChild(t);
-    pill.addEventListener("click",()=>showIntent(e.intent, g));
-    pill.addEventListener("mouseenter",()=>highlight(e.intent.id));
-    pill.addEventListener("mouseleave",()=>unhighlight());
-    eg.appendChild(pill);
+    if(!e.isOpen && e.showPill){
+      const lx = (x1 + x2) / 2, ly = (y1 + y2) / 2;
+      const rawLabel = e.intent.title ? `${e.intent.id} · ${trunc(e.intent.title, 10)}` : e.intent.id;
+      const pill = svgElMake("g", {class:"edge-label", transform:`translate(${lx},${ly})`});
+      pill.dataset.intent = e.intent.id;
+      const w = Math.min(GAPX - 16, Math.max(44, rawLabel.length * 6.8 + 12));
+      pill.appendChild(svgElMake("rect", {
+        x: -w/2, y: -10, width: w, height: 20, rx: 5,
+        fill: "#08080a", stroke: col, "stroke-width": 1,
+      }));
+      const txt = svgElMake("text", {
+        "text-anchor":"middle", y: 4, fill: col, "font-size":"10.5", "font-weight":"700",
+      });
+      txt.textContent = rawLabel;
+      pill.appendChild(txt);
+      pill.addEventListener("click", ev => { ev.stopPropagation(); selectIntent(e.intent.id); });
+      pill.addEventListener("mouseenter", () => previewIntent(e.intent.id));
+      pill.addEventListener("mouseleave", () => restoreHighlight());
+      edgeFrag.appendChild(pill);
+    }
   });
+  $("edges").replaceChildren(edgeFrag);
 
-  // nodes
-  const ng=$("nodes"); ng.innerHTML="";
-  Object.keys(L.pos).forEach(id=>{
-    const f=L.byId[id]; const p=L.pos[id];
-    const kind=factKind(f);
-    const g2=document.createElementNS("http://www.w3.org/2000/svg","g");
-    g2.setAttribute("class","node "+(kind==="goal"?"goal":""));
-    g2.setAttribute("transform",`translate(${p.x},${p.y})`);
-    g2.dataset.fact=id;
-    const rect=document.createElementNS("http://www.w3.org/2000/svg","rect");
-    rect.setAttribute("width",205); rect.setAttribute("height",64);
-    rect.setAttribute("rx",10); rect.setAttribute("fill",nodeFill(kind));
-    rect.setAttribute("stroke", kind==="goal"?"#d4b46a":"rgba(247,248,248,.14)");
-    rect.setAttribute("stroke-width", kind==="goal"?1.6:1);
-    g2.appendChild(rect);
-    // top-left: id chip
-    const idt=document.createElementNS("http://www.w3.org/2000/svg","text");
-    idt.setAttribute("class","id"); idt.setAttribute("x",12); idt.setAttribute("y",22);
-    idt.textContent = kind==="goal"?"★ goal":(f.kind&&f.kind!=="note"?id+" · "+f.kind:id);
-    g2.appendChild(idt);
-    // main label: title, fallback to truncated description
-    const dt=document.createElementNS("http://www.w3.org/2000/svg","text");
-    dt.setAttribute("x",12); dt.setAttribute("y",44);
-    dt.setAttribute("fill", kind==="goal"?"#010102":"rgba(247,248,248,.94)");
-    dt.setAttribute("font-size","13"); dt.setAttribute("font-weight","600");
-    if(kind==="goal"){
-      dt.textContent = trunc(f.description||"",16);
+  // 2) Nodes + Frontier Cards + Minimap dots
+  const nodeFrag = document.createDocumentFragment();
+  const mmFrag = document.createDocumentFragment();
+
+  Object.keys(L.byId).forEach(id=>{
+    const f = L.byId[id], p = L.pos[id];
+    if(!p) return;
+    const kind = factKind(f);
+    const isNew = dvrLive && recentNewIds.has("f:" + id);
+    const unverified = (f.data || {}).verification === "failed";
+    const grp = svgElMake("g", {
+      class: "node" + (kind === "goal" ? " goal" : ""),
+      transform: `translate(${p.x},${p.y})`,
+    });
+    grp.dataset.fact = id;
+
+    const strokeCol = unverified ? "#e5484d" : (isNew ? "#6ee787" : (kind === "goal" ? "#d4b46a" : "rgba(247,248,248,.16)"));
+    const rect = svgElMake("rect", {
+      class: "card-bg",
+      width: NW, height: NH, rx: 9,
+      fill: nodeFill(kind),
+      stroke: strokeCol,
+      "stroke-width": (kind === "goal" || unverified || isNew) ? 1.8 : 1,
+    });
+    if(unverified) rect.setAttribute("stroke-dasharray", "5 3");
+    grp.appendChild(rect);
+
+    const idt = svgElMake("text", {
+      class: "id", x: 11, y: 19,
+      fill: kind === "goal" ? "#010102" : "#f7f8f8",
+    });
+    idt.textContent = kind === "goal" ? "★ GOAL" : (f.kind && f.kind !== "note" ? `${id} · ${f.kind}` : id);
+    grp.appendChild(idt);
+
+    const badge = factBadgeInfo(f, isNew);
+    if(badge && kind !== "goal"){
+      const bw = Math.max(34, badge.txt.length * 6.5 + 10);
+      grp.appendChild(svgElMake("rect", {
+        x: NW - bw - 9, y: 7, width: bw, height: 16, rx: 4,
+        fill: badge.bg, stroke: badge.br, "stroke-width": 0.9,
+      }));
+      const bt = svgElMake("text", {
+        x: NW - 9 - bw / 2, y: 18, "text-anchor": "middle",
+        fill: badge.fg, "font-size": "9.5", "font-weight": "700",
+      });
+      bt.textContent = badge.txt;
+      grp.appendChild(bt);
+    }
+
+    if(kind === "goal"){
+      const gt = svgElMake("text", {x:11, y:44, fill:"#010102", "font-size":"12", "font-weight":"700"});
+      gt.textContent = trunc(f.description || "", 26);
+      grp.appendChild(gt);
     } else if(f.title){
-      dt.textContent = trunc(f.title,14);
+      const tt = svgElMake("text", {x:11, y:41, fill:"rgba(247,248,248,.96)", "font-size":"12", "font-weight":"700"});
+      tt.textContent = trunc(f.title, 26);
+      grp.appendChild(tt);
+      const sub = svgElMake("text", {x:11, y:60, fill:"rgba(247,248,248,.68)", "font-size":"10"});
+      sub.textContent = trunc(f.description || "", 31);
+      grp.appendChild(sub);
     } else {
-      dt.setAttribute("class","desc");
-      dt.setAttribute("font-size","10.5"); dt.setAttribute("font-weight","400");
-      dt.setAttribute("fill","rgba(247,248,248,.7)");
-      dt.textContent = trunc(f.description||"",30);
+      const desc = String(f.description || "");
+      const l1 = svgElMake("text", {x:11, y:41, fill:"rgba(247,248,248,.9)", "font-size":"11", "font-weight":"600"});
+      l1.textContent = trunc(desc, 29);
+      grp.appendChild(l1);
+      if(desc.length > 29){
+        const l2 = svgElMake("text", {x:11, y:59, fill:"rgba(247,248,248,.64)", "font-size":"10"});
+        l2.textContent = trunc(desc.slice(28).trim(), 31);
+        grp.appendChild(l2);
+      }
     }
-    g2.appendChild(dt);
-    if(f.doc){
-      const badge=document.createElementNS("http://www.w3.org/2000/svg","text");
-      badge.setAttribute("x",196); badge.setAttribute("y",18);
-      badge.setAttribute("text-anchor","end");
-      badge.setAttribute("fill","#d4b46a"); badge.setAttribute("font-size","11");
-      badge.setAttribute("title","has detailed doc — click to view");
-      badge.textContent="📄";
-      g2.appendChild(badge);
-    }
-    g2.addEventListener("click",()=>showFact(f,g));
-    g2.addEventListener("mouseenter",()=>highlightFact(id));
-    g2.addEventListener("mouseleave",()=>unhighlight());
-    ng.appendChild(g2);
+
+    grp.addEventListener("click", ev => { ev.stopPropagation(); selectFact(id); });
+    grp.addEventListener("mouseenter", () => previewFact(id));
+    grp.addEventListener("mouseleave", () => restoreHighlight());
+    nodeFrag.appendChild(grp);
+
+    mmFrag.appendChild(svgElMake("rect", {
+      x: p.x, y: p.y, width: NW, height: NH, rx: 14,
+      fill: mmNodeColor(kind, false),
+    }));
   });
-  fit();
-}
 
-/* ---- detail panel ---- */
-function showFact(f,g){
-  const inE=(g.intents||[]).filter(i=>i.to===f.id);
-  const outE=(g.intents||[]).filter(i=>(i.from||[]).includes(f.id));
-  const kindChip = f.kind?`<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;font-size:10px;font-weight:700;color:#fff;background:${({host:"#1e3a8a",service:"#0c4a6e",cred:"#581c87",vuln:"#7f1d1d",loot:"#78531b",flag:"#14532d",note:"#23252a"})[f.kind]||"#23252a"}">${esc(f.kind)}</span>`:"";
-  const dataRows = f.data&&Object.keys(f.data).length?`<div class="k">data</div><pre>${esc(Object.entries(f.data).map(([k,v])=>k+" = "+v).join("\n"))}</pre>`:"";
-  body(`<div class="k">fact</div><div class="v" style="color:var(--brass);font-weight:700">${esc(f.id)}${kindChip}${f.title?` &nbsp;·&nbsp; <span style="color:var(--txt)">${esc(f.title)}</span>`:""}</div>
-    <div class="k">description (gist)</div><pre>${esc(f.description)}</pre>
-    ${dataRows}
-    ${f.doc?`<div class="k">doc (detailed) <span style="color:var(--brass)">📄</span></div><pre>${esc(f.doc)}</pre>`:""}
-    <div class="k">created</div><div class="v">${esc(f.created_at||"")} · ${esc(f.creator||"")}</div>
-    ${f.source_intent?`<div class="k">produced by</div><div class="v">${esc(f.source_intent)}</div>`:""}
-    <div class="k">produced by ${inE.length} intent(s)</div><div class="v">${inE.map(i=>i.id).join(", ")||"—"}</div>
-    <div class="k">feeds ${outE.length} intent(s)</div><div class="v">${outE.map(i=>i.id).join(", ")||"—"}</div>`);
-  title(f.title?`${f.id} · ${f.title}`:f.id);
-}
-function showIntent(i,g){
-  body(`<div class="k">intent</div><div class="v" style="color:var(--brass);font-weight:700">${esc(i.id)}${i.title?` &nbsp;·&nbsp; <span style="color:var(--txt)">${esc(i.title)}</span>`:""}</div>
-    <div class="k">description (gist)</div><pre>${esc(i.description)}</pre>
-    ${i.doc?`<div class="k">doc (detailed) <span style="color:var(--brass)">📄</span></div><pre>${esc(i.doc)}</pre>`:""}
-    <div class="k">from</div><div class="v">${esc((i.from||[]).join(", "))}</div>
-    <div class="k">to</div><div class="v">${i.to?esc(i.to):"<span style='color:var(--brass)'>open (no result yet)</span>"}</div>
-    <div class="k">status</div><div class="v">${esc(i.status||"")} · worker ${esc(i.worker||"—")}</div>
-    <div class="k">created / concluded</div><div class="v">${esc(i.created_at||"")} → ${esc(i.concluded_at||"—")}</div>
-    ${i.requires_confirmation?`<div class="k">confirmation</div><div class="v">${i.confirmed_at?("confirmed "+esc(i.confirmed_at)):"<span style='color:var(--rose)'>PENDING</span>"}</div>`:""}`);
-  title(i.title?`${i.id} · ${i.title}`:i.id);
-}
-function title(s){document.getElementById("d-title").textContent=s;document.getElementById("detail").classList.add("show");}
-function body(h){document.getElementById("d-body").innerHTML=h;}
-document.getElementById("d-close").onclick=()=>document.getElementById("detail").classList.remove("show");
+  L.frontierNodes.forEach(fn=>{
+    const i = fn.intent, p = L.pos[fn.key];
+    if(!p) return;
+    const col = statusColor(i);
+    const isClaimed = i.status === "claimed";
+    const needsConfirm = i.requires_confirmation && !i.confirmed_at;
+    const isNew = dvrLive && recentNewIds.has("i:" + i.id);
 
-/* ---- highlight connected ---- */
-function highlight(intentId){
-  document.querySelectorAll(`#edges .edge, #edges .edge-label`).forEach(e=>e.classList.toggle("dim", e.dataset.intent!==intentId));
-}
-function highlightFact(fid){
-  const g = window.__fg;
-  const touching = new Set();
-  if (g && Array.isArray(g.intents)) {
-    for (const i of g.intents) {
-      const inFrom = (i.from||[]).includes(fid);
-      const isTo = i.to === fid;
-      if (inFrom || isTo) touching.add(i.id);
+    const startIso = i.claimed_at || i.created_at;
+    const ttlSec = ((telem.runtime || {}).claim_ttl_seconds) || 1800;
+    const ageSec = startIso ? Math.max(0, (Date.now() - Date.parse(startIso)) / 1000) : 0;
+    const isStale = Boolean(isClaimed && dvrLive && ageSec > ttlSec);
+
+    const grp = svgElMake("g", {class:"frontier-node", transform:`translate(${p.x},${p.y})`});
+    grp.dataset.intent = i.id;
+
+    grp.appendChild(svgElMake("rect", {
+      class: "card-bg",
+      width: NW, height: NH, rx: 9,
+      fill: isStale ? "#1c0d08" : (isClaimed ? "#14120a" : (needsConfirm ? "#190a0c" : "#0b0c0e")),
+      stroke: isStale ? "#f97316" : (isNew ? "#6ee787" : col),
+      "stroke-width": isClaimed ? 1.9 : 1.3,
+      "stroke-dasharray": isClaimed && !isStale ? "none" : "6 4",
+    }));
+
+    if(isClaimed){
+      grp.appendChild(svgElMake("rect", {x:0, y:8, width:3.5, height:NH-16, rx:2, fill: isStale ? "#f97316" : "#e6cc8a"}));
+    }
+
+    const tierInfo = (i.worker && paneTiers[i.worker]) ? paneTiers[i.worker] : null;
+    const tierTag = tierInfo && tierInfo.model ? (tierInfo.model.includes("flash") ? " [fast]" : " [smart]") : "";
+    const hdr = svgElMake("text", {x:11, y:19, fill: isStale ? "#fdba74" : col, "font-size":"10.5", "font-weight":"700"});
+    if(isClaimed){
+      const stalePrefix = isStale ? "⚠ STALE · " : "⚡ ";
+      hdr.textContent = `${stalePrefix}${i.id} · ${trunc((i.worker || "worker") + tierTag, isStale ? 11 : 15)}`;
+    } else if(needsConfirm){
+      hdr.textContent = `⚠ ${i.id} · CONFIRM`;
+    } else {
+      hdr.textContent = `◌ ${i.id} · FRONTIER`;
+    }
+    grp.appendChild(hdr);
+
+    if(isClaimed && startIso && dvrLive){
+      const timerTxt = svgElMake("text", {
+        x: NW - 10, y: 19, "text-anchor": "end",
+        fill: isStale ? "#fb923c" : "#e6cc8a", "font-size": "10", "font-weight": "700",
+      });
+      timerTxt.textContent = formatElapsed(startIso);
+      grp.appendChild(timerTxt);
+      activeClockTargets.push({el: timerTxt, iso: startIso});
+    }
+
+    const mainLine = i.title || i.description || "";
+    const t1 = svgElMake("text", {x:11, y:41, fill:"rgba(247,248,248,.92)", "font-size":"11.5", "font-weight":"600"});
+    t1.textContent = trunc(mainLine, 27);
+    grp.appendChild(t1);
+
+    const subLine = i.title ? (i.description || "") : (mainLine.length > 27 ? mainLine.slice(26).trim() : "");
+    if(subLine){
+      const t2 = svgElMake("text", {x:11, y:59, fill:"rgba(247,248,248,.58)", "font-size":"10"});
+      t2.textContent = trunc(subLine, 31);
+      grp.appendChild(t2);
+    }
+
+    grp.addEventListener("click", ev => { ev.stopPropagation(); selectIntent(i.id); });
+    grp.addEventListener("mouseenter", () => previewIntent(i.id));
+    grp.addEventListener("mouseleave", () => restoreHighlight());
+    nodeFrag.appendChild(grp);
+
+    mmFrag.appendChild(svgElMake("rect", {
+      x: p.x, y: p.y, width: NW, height: NH, rx: 14,
+      fill: mmNodeColor("frontier", isClaimed),
+      opacity: isClaimed ? "0.95" : "0.45",
+    }));
+  });
+
+  $("nodes").replaceChildren(nodeFrag);
+  $("mm-nodes").replaceChildren(mmFrag);
+  $("minimap").setAttribute("viewBox", `0 0 ${Math.max(400, L.width)} ${Math.max(300, L.height)}`);
+
+  syncWorkerClock();
+  renderActivityFeed(g);
+
+  if(!hasInitialFit){ fit(); hasInitialFit = true; } else { applyVB(); }
+  restoreHighlight();
+
+  if(pinnedSelection && activeDrawerTab === "inspector"){
+    if(pinnedSelection.type === "fact" && L.byId[pinnedSelection.id]){
+      showFact(L.byId[pinnedSelection.id], g);
+    } else if(pinnedSelection.type === "intent" && L.intentsById[pinnedSelection.id]){
+      showIntent(L.intentsById[pinnedSelection.id], g);
     }
   }
-  document.querySelectorAll(`#edges .edge`).forEach(p=>{
-    p.classList.toggle("dim", !touching.has(p.dataset.intent));
-  });
-  document.querySelectorAll(`#edges .edge-label`).forEach(el=>{
-    el.classList.toggle("dim", !touching.has(el.dataset.intent));
-  });
-  document.querySelectorAll(`#nodes .node`).forEach(n=>n.classList.toggle("dim", n.dataset.fact!==fid));
-}
-function unhighlight(){
-  document.querySelectorAll(".dim").forEach(e=>e.classList.remove("dim"));
 }
 
-/* ---- pan / zoom ---- */
-let vb={x:0,y:0,w:1000,h:700}, dragging=null;
-const svgEl=document.getElementById("svg");
-function fit(){
-  const L=svgEl.viewBox.baseVal; vb={x:L.x,y:L.y,w:L.width,h:L.height}; applyVB();
+/* ---- highlighting (combines pinned selection OR active filter/focus mask) ---- */
+function applyTrace(trace, pin){
+  const {keepFacts, keepIntents} = trace;
+  document.querySelectorAll("#edges .edge").forEach(el=>{
+    const hit = keepIntents.has(el.dataset.intent);
+    el.classList.toggle("dim", !hit);
+    el.classList.toggle("hi", Boolean(pin && hit));
+  });
+  document.querySelectorAll("#edges .edge-label").forEach(el=>{
+    el.classList.toggle("dim", !keepIntents.has(el.dataset.intent));
+  });
+  document.querySelectorAll("#nodes .node").forEach(el=>{
+    const fid = el.dataset.fact;
+    el.classList.toggle("dim", !keepFacts.has(fid));
+    el.classList.toggle("pinned", Boolean(pin && pin.type === "fact" && pin.id === fid));
+  });
+  document.querySelectorAll("#nodes .frontier-node").forEach(el=>{
+    const iid = el.dataset.intent;
+    el.classList.toggle("dim", !keepIntents.has(iid));
+    el.classList.toggle("pinned", Boolean(pin && pin.type === "intent" && pin.id === iid));
+  });
 }
-function applyVB(){svgEl.setAttribute("viewBox",`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);}
-svgEl.addEventListener("mousedown",e=>{if(e.target.closest(".node")||e.target.closest(".edge-label"))return;dragging={x:e.clientX,y:e.clientY};});
-window.addEventListener("mousemove",e=>{if(!dragging)return;const r=svgEl.getBoundingClientRect();const dx=(e.clientX-dragging.x)/r.width*vb.w;const dy=(e.clientY-dragging.y)/r.height*vb.h;vb.x-=dx;vb.y-=dy;dragging.x=e.clientX;dragging.y=e.clientY;applyVB();});
-window.addEventListener("mouseup",()=>dragging=null);
-svgEl.addEventListener("wheel",e=>{e.preventDefault();const r=svgEl.getBoundingClientRect();const sx=(e.clientX-r.left)/r.width,sy=(e.clientY-r.top)/r.height;const f=e.deltaY>0?1.15:0.87;const nw=vb.w*f,nh=vb.h*f;vb.x+= (vb.w-nw)*sx; vb.y+=(vb.h-nh)*sy; vb.w=nw;vb.h=nh;applyVB();},{passive:false});
-document.getElementById("btn-fit").onclick=fit;
 
-/* ---- refresh loop ---- */
-let auto=false, timer=null, lastGraph=null;
-async function refresh(){
+function unhighlightAll(){
+  document.querySelectorAll(".dim,.hi,.pinned").forEach(el=>{
+    el.classList.remove("dim","hi","pinned");
+  });
+}
+
+function previewFact(fid){ if(!pinnedSelection) applyTrace(traceFromFact(fid), null); }
+function previewIntent(iid){ if(!pinnedSelection) applyTrace(traceFromIntent(iid), null); }
+
+function restoreHighlight(){
+  if(pinnedSelection){
+    if(pinnedSelection.type === "fact") applyTrace(traceFromFact(pinnedSelection.id), pinnedSelection);
+    else if(pinnedSelection.type === "intent") applyTrace(traceFromIntent(pinnedSelection.id), pinnedSelection);
+    return;
+  }
+  const fTrace = window.__fg && window.__fgIdx ? computeFilterTrace(window.__fg, window.__fgIdx) : null;
+  if(fTrace) applyTrace(fTrace, null);
+  else unhighlightAll();
+}
+
+/* ---- drawer tab switching ---- */
+function openDrawerTab(tabName){
+  activeDrawerTab = tabName;
+  document.getElementById("detail").classList.add("show");
+  document.querySelectorAll(".d-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tabName));
+  document.getElementById("pane-inspector").classList.toggle("active", tabName === "inspector");
+  document.getElementById("pane-activity").classList.toggle("active", tabName === "activity");
+  document.getElementById("pane-peek").classList.toggle("active", tabName === "peek");
+  if(tabName === "activity"){
+    document.getElementById("d-title").textContent = "Activity & Comms Stream";
+    if(window.__fg) renderActivityFeed(window.__fg);
+  } else if(tabName === "peek"){
+    document.getElementById("d-title").textContent = "Live Terminal Peek (Read-Only)";
+    refreshPeekNow();
+  }
+  syncPeekPolling();
+}
+
+function selectFact(fid, panIfNeeded=false){
+  const g = window.__fg, L = window.__fgIdx;
+  if(!g || !L || !L.byId[fid]) return;
+  pinnedSelection = {type:"fact", id:fid};
+  openDrawerTab("inspector");
+  showFact(L.byId[fid], g);
+  applyTrace(traceFromFact(fid), pinnedSelection);
+  if(panIfNeeded && L.pos[fid]) centerOnPos(L.pos[fid]);
+}
+
+function selectIntent(iid, panIfNeeded=false){
+  const g = window.__fg, L = window.__fgIdx;
+  if(!g || !L || !L.intentsById[iid]) return;
+  pinnedSelection = {type:"intent", id:iid};
+  openDrawerTab("inspector");
+  showIntent(L.intentsById[iid], g);
+  applyTrace(traceFromIntent(iid), pinnedSelection);
+  if(panIfNeeded){
+    const it = L.intentsById[iid];
+    const p = L.pos["open:" + iid] || (it.to && L.pos[it.to]) || (it.from && it.from[0] && L.pos[it.from[0]]);
+    if(p) centerOnPos(p);
+  }
+}
+
+function clearSelection(){
+  pinnedSelection = null;
+  restoreHighlight();
+  document.getElementById("detail").classList.remove("show");
+  syncPeekPolling();
+}
+
+function centerOnPos(p){
+  vb.x = (p.x + NW / 2) - vb.w / 2;
+  vb.y = (p.y + NH / 2) - vb.h / 2;
+  applyVB();
+}
+
+/* ---- zero-dependency XSS-safe Markdown & Copy helpers ---- */
+let copyStore = [];
+function registerCopy(rawText){
+  const idx = copyStore.length;
+  copyStore.push(String(rawText ?? ""));
+  return idx;
+}
+
+function renderInlineMd(escapedLine){
+  return escapedLine
+    .replace(/`([^`]+)`/g, '<code class="inline">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+}
+
+function highlightCodeBlock(rawBlock, lang){
+  const l = String(lang || "").toLowerCase();
+  if(!["http","https","curl","bash","sh"].includes(l) && !/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|HTTP\/)/m.test(rawBlock)){
+    return esc(rawBlock);
+  }
+  return String(rawBlock).split(/\r?\n/).map(ln=>{
+    if(/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+\S+/.test(ln)){
+      return `<span class="http-req">${esc(ln)}</span>`;
+    }
+    if(/^HTTP\/[\d.]+\s+2\d\d\b/.test(ln)){
+      return `<span class="http-ok">${esc(ln)}</span>`;
+    }
+    if(/^HTTP\/[\d.]+\s+[45]\d\d\b/.test(ln)){
+      return `<span class="http-err">${esc(ln)}</span>`;
+    }
+    const hdrM = /^([A-Za-z0-9-]+:\s*)(.+)$/.exec(ln);
+    if(hdrM && l.startsWith("http")){
+      return `<span class="http-hdr">${esc(hdrM[1])}</span>${esc(hdrM[2])}`;
+    }
+    return esc(ln);
+  }).join("\n");
+}
+
+function renderMarkdown(raw){
+  const lines = String(raw || "").split(/\r?\n/);
+  const out = [];
+  let inCode = false, codeLang = "", codeBuf = [], listBuf = [], tableBuf = [];
+
+  const flushList = ()=>{
+    if(!listBuf.length) return;
+    out.push("<ul>" + listBuf.map(li => `<li>${li}</li>`).join("") + "</ul>");
+    listBuf = [];
+  };
+
+  const flushTable = ()=>{
+    if(!tableBuf.length) return;
+    const parseRow = r => r.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").map(c => renderInlineMd(esc(c.trim())));
+    if(tableBuf.length >= 2 && /^\|?[\s:-]+\|[\s|:-]*$/.test(tableBuf[1].trim())){
+      const hdrs = parseRow(tableBuf[0]);
+      const bodyRows = tableBuf.slice(2).map(parseRow);
+      out.push(
+        `<table class="md-table"><thead><tr>${hdrs.map(h=>`<th>${h}</th>`).join("")}</tr></thead>` +
+        `<tbody>${bodyRows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+      );
+    } else {
+      tableBuf.forEach(r => out.push(`<p>${renderInlineMd(esc(r))}</p>`));
+    }
+    tableBuf = [];
+  };
+
+  for(let idx = 0; idx < lines.length; idx++){
+    const ln = lines[idx];
+    if(ln.startsWith("```")){
+      flushList(); flushTable();
+      if(!inCode){
+        inCode = true; codeLang = ln.slice(3).trim() || "text"; codeBuf = [];
+      } else {
+        const rawBlock = codeBuf.join("\n");
+        const cIdx = registerCopy(rawBlock);
+        out.push(
+          `<div class="code-wrap"><div class="code-hdr"><span>${esc(codeLang)}</span>` +
+          `<button class="copy-btn" data-copy="${cIdx}">copy</button></div>` +
+          `<pre>${highlightCodeBlock(rawBlock, codeLang)}</pre></div>`
+        );
+        inCode = false; codeLang = ""; codeBuf = [];
+      }
+      continue;
+    }
+    if(inCode){ codeBuf.push(ln); continue; }
+    const trimmed = ln.trim();
+    if(!trimmed){ flushList(); flushTable(); continue; }
+    if(trimmed.startsWith("|") && trimmed.includes("|", 1)){
+      flushList();
+      tableBuf.push(trimmed);
+      continue;
+    }
+    flushTable();
+    const hMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
+    if(hMatch){
+      flushList();
+      const lvl = hMatch[1].length;
+      out.push(`<h${lvl}>${renderInlineMd(esc(hMatch[2]))}</h${lvl}>`);
+      continue;
+    }
+    const liMatch = /^[-*]\s+(.+)$/.exec(trimmed) || /^\d+\.\s+(.+)$/.exec(trimmed);
+    if(liMatch){ listBuf.push(renderInlineMd(esc(liMatch[1]))); continue; }
+    flushList();
+    out.push(`<p>${renderInlineMd(esc(ln))}</p>`);
+  }
+  flushList(); flushTable();
+  if(inCode && codeBuf.length){
+    const rawBlock = codeBuf.join("\n");
+    const cIdx = registerCopy(rawBlock);
+    out.push(
+      `<div class="code-wrap"><div class="code-hdr"><span>${esc(codeLang || "text")}</span>` +
+      `<button class="copy-btn" data-copy="${cIdx}">copy</button></div>` +
+      `<pre>${highlightCodeBlock(rawBlock, codeLang)}</pre></div>`
+    );
+  }
+  return out.join("") || `<p>${esc(raw)}</p>`;
+}
+
+function renderDataTable(dataObj){
+  const entries = Object.entries(dataObj || {}).filter(([k]) => k !== "verification" && k !== "verification_issues");
+  if(!entries.length) return "";
+  const rows = entries.map(([k, v])=>{
+    const cIdx = registerCopy(v);
+    return `<tr><td class="kv-k">${esc(k)}</td><td class="kv-v">${esc(v)}</td>` +
+           `<td class="kv-act"><button class="copy-btn" data-copy="${cIdx}">copy</button></td></tr>`;
+  }).join("");
+  return `<div class="k"><span>structured data</span></div><table class="kv-table">${rows}</table>`;
+}
+
+function showFact(f, g){
+  copyStore = [];
+  const d = f.data || {};
+  const inE = (g.intents || []).filter(i => i.to === f.id);
+  const outE = (g.intents || []).filter(i => (i.from || []).includes(f.id));
+  const sev = String(d.severity || "").toLowerCase();
+  const sevChip = ["critical","high","medium","low"].includes(sev)
+    ? `<span class="chip sev-${sev}">${esc(sev.toUpperCase())}</span>` : "";
+  const kindBg = ({host:"#1e3a8a",service:"#0c4a6e",cred:"#581c87",vuln:"#7f1d1d",finding:"#7f1d1d",loot:"#78531b",flag:"#14532d",note:"#23252a"})[f.kind] || "#23252a";
+  const kindChip = f.kind ? `<span class="chip" style="background:${kindBg};border-color:transparent">${esc(f.kind)}</span>` : "";
+
+  let verBanner = "";
+  if(d.verification === "failed"){
+    verBanner = `<div class="ver-banner failed"><b>⚠ UNVERIFIED (FAILED VERIFICATION)</b>` +
+      (d.verification_issues ? `<div style="margin-top:4px">${esc(d.verification_issues)}</div>` : "") + `</div>`;
+  } else if(d.verification === "verified"){
+    verBanner = `<div class="ver-banner verified"><b>✓ VERIFIED EVIDENCE</b></div>`;
+  }
+
+  const descCopy = registerCopy(f.description || "");
+  const docHtml = f.doc
+    ? `<div class="k"><span>evidence / doc</span><button class="copy-btn" data-copy="${registerCopy(f.doc)}">copy raw</button></div><div class="md-box">${renderMarkdown(f.doc)}</div>`
+    : "";
+
+  const inChips = inE.length
+    ? `<div class="chip-row">${inE.map(i=>`<span class="chip nav" data-nav-intent="${esc(i.id)}">${esc(i.id)}${i.title?" · "+esc(trunc(i.title,18)):""}</span>`).join("")}</div>`
+    : `<div class="v" style="color:var(--faint)">seed observation (no upstream intent)</div>`;
+  const outChips = outE.length
+    ? `<div class="chip-row">${outE.map(i=>`<span class="chip nav" data-nav-intent="${esc(i.id)}">${esc(i.id)} (${i.to?esc(i.to):esc(i.status||"open")})</span>`).join("")}</div>`
+    : `<div class="v" style="color:var(--faint)">—</div>`;
+
+  document.getElementById("d-title").textContent = f.title ? `${f.id} · ${f.title}` : f.id;
+  document.getElementById("pane-inspector").innerHTML =
+    `<div class="chip-row"><span class="chip" style="color:var(--brass)">${esc(f.id)}</span>${kindChip}${sevChip}</div>
+     ${verBanner}
+     <div class="k"><span>summary</span><button class="copy-btn" data-copy="${descCopy}">copy</button></div>
+     <div class="md-box">${renderMarkdown(f.description || "")}</div>
+     ${renderDataTable(d)}
+     ${docHtml}
+     <div class="k"><span>provenance</span></div>
+     <div class="v" style="color:var(--dim)">${esc(f.created_at || "—")} · by <b style="color:var(--txt)">${esc(f.creator || "—")}</b></div>
+     <div class="k"><span>produced by (${inE.length})</span></div>${inChips}
+     <div class="k"><span>feeds (${outE.length})</span></div>${outChips}`;
+}
+
+function showIntent(i, g){
+  copyStore = [];
+  const isClaimed = i.status === "claimed";
+  const statusChip = `<span class="chip" style="color:${statusColor(i)};border-color:${statusColor(i)}">${esc((i.status || "open").toUpperCase())}</span>`;
+  const workerChip = i.worker ? `<span class="chip">worker: ${esc(i.worker)}</span>` : "";
+  const peekBtn = (isClaimed && i.worker && HAS_PEEK)
+    ? `<button class="copy-btn" data-peek-worker="${esc(i.worker)}">peek terminal</button>` : "";
+  const confirmBanner = i.requires_confirmation
+    ? (i.confirmed_at
+        ? `<div class="ver-banner verified"><b>✓ Confirmed</b> at ${esc(i.confirmed_at)}</div>`
+        : `<div class="ver-banner failed"><b>⚠ Gated (--confirm)</b> — awaiting CLI <code>bane confirm ${esc(i.id)}</code></div>`)
+    : "";
+
+  const fromChips = (i.from || []).length
+    ? `<div class="chip-row">${(i.from || []).map(fid=>`<span class="chip nav" data-nav-fact="${esc(fid)}">${esc(fid)}</span>`).join("")}</div>`
+    : `<div class="v">—</div>`;
+  const toHtml = i.to
+    ? `<div class="chip-row"><span class="chip nav" data-nav-fact="${esc(i.to)}">${esc(i.to)}</span></div>`
+    : `<div class="v" style="color:var(--brass)">${isClaimed ? "⚡ In progress (worker active)" : "◌ Open frontier (awaiting execution)"}</div>`;
+
+  const docHtml = i.doc
+    ? `<div class="k"><span>intent details / plan</span><button class="copy-btn" data-copy="${registerCopy(i.doc)}">copy raw</button></div><div class="md-box">${renderMarkdown(i.doc)}</div>`
+    : "";
+
+  document.getElementById("d-title").textContent = i.title ? `${i.id} · ${i.title}` : i.id;
+  document.getElementById("pane-inspector").innerHTML =
+    `<div class="chip-row"><span class="chip" style="color:var(--brass)">${esc(i.id)}</span>${statusChip}${workerChip}${peekBtn}</div>
+     ${confirmBanner}
+     <div class="k"><span>objective</span><button class="copy-btn" data-copy="${registerCopy(i.description || "")}">copy</button></div>
+     <div class="md-box">${renderMarkdown(i.description || "")}</div>
+     ${docHtml}
+     <div class="k"><span>depends on (from)</span></div>${fromChips}
+     <div class="k"><span>produces (to)</span></div>${toHtml}
+     <div class="k"><span>timeline</span></div>
+     <div class="v" style="color:var(--dim)">created: ${esc(i.created_at || "—")}<br>` +
+     (i.claimed_at ? `claimed: ${esc(i.claimed_at)}<br>` : "") +
+     `concluded: ${esc(i.concluded_at || "—")}</div>`;
+}
+
+function showHints(g){
+  copyStore = [];
+  pinnedSelection = null;
+  restoreHighlight();
+  openDrawerTab("inspector");
+  const hints = (g && g.hints) || [];
+  const items = hints.slice().reverse().map(h =>
+    `<div class="md-box" style="margin-bottom:8px">` +
+    `<div style="font-size:10px;color:var(--brass);margin-bottom:4px"><b>${esc(h.id)}</b> · ${esc(h.creator || "user")} · ${esc(h.created_at || "")}</div>` +
+    `<div>${renderInlineMd(esc(h.content || ""))}</div></div>`
+  ).join("");
+  document.getElementById("d-title").textContent = `Hints (${hints.length})`;
+  document.getElementById("pane-inspector").innerHTML = items || `<div class="v">No hints recorded.</div>`;
+}
+
+/* ---- Unified Read-Only Activity & Comms Feed ---- */
+function renderActivityFeed(g){
+  const events = [];
+  (g.facts || []).forEach(f=>{
+    if(f.id === "goal") return;
+    const d = f.data || {};
+    const ver = d.verification === "failed" ? " [UNVERIFIED]" : (d.verification === "verified" ? " [VERIFIED]" : "");
+    const col = (f.kind === "vuln" || f.kind === "finding") ? "#fca5a5" : (f.kind === "flag" ? "#86efac" : "#93c5fd");
+    events.push({
+      cat: "facts",
+      ts: f.created_at || "",
+      tag: `FACT · ${f.kind || "note"}${ver}`,
+      color: col,
+      text: `${f.id}: ${f.title ? f.title + " — " : ""}${trunc(f.description, 110)}`,
+      by: f.creator || "",
+      navFact: f.id,
+    });
+  });
+  (g.intents || []).forEach(i=>{
+    if(i.concluded_at){
+      events.push({
+        cat: "intents",
+        ts: i.concluded_at,
+        tag: i.to === "goal" ? "GOAL COMPLETE" : "INTENT DONE",
+        color: "#6ee787",
+        text: `${i.id} → ${i.to}: ${trunc(i.title || i.description, 95)}`,
+        by: i.worker || i.creator || "",
+        navIntent: i.id,
+      });
+    } else if(i.status === "claimed"){
+      events.push({
+        cat: "intents",
+        ts: i.claimed_at || i.created_at || "",
+        tag: "ACTIVE CLAIM",
+        color: "#e6cc8a",
+        text: `${i.id} working: ${trunc(i.title || i.description, 95)}`,
+        by: i.worker || "",
+        navIntent: i.id,
+      });
+    } else {
+      events.push({
+        cat: "intents",
+        ts: i.created_at || "",
+        tag: "OPEN INTENT",
+        color: "#d4b46a",
+        text: `${i.id}: ${trunc(i.title || i.description, 95)}`,
+        by: i.creator || "",
+        navIntent: i.id,
+      });
+    }
+  });
+  (g.hints || []).forEach(h=>{
+    events.push({
+      cat: "comms",
+      ts: h.created_at || "",
+      tag: "HINT",
+      color: "#c084fc",
+      text: `${h.id}: ${trunc(h.content, 140)}`,
+      by: h.creator || "user",
+    });
+  });
+
+  const telem = g.telemetry || {};
+  (telem.channel_lines || []).forEach((ln, idx)=>{
+    events.push({
+      cat: "comms",
+      ts: `~chan-${String(idx).padStart(4,"0")}`,
+      displayTs: "ai-channel",
+      tag: "PEER MSG",
+      color: "#38bdf8",
+      text: trunc(ln, 160),
+      by: "",
+    });
+  });
+  (telem.supervisor_lines || []).slice(-15).forEach((ln, idx)=>{
+    events.push({
+      cat: "comms",
+      ts: `~sup-${String(idx).padStart(4,"0")}`,
+      displayTs: "supervisor",
+      tag: "WATCHDOG",
+      color: "#9aa2b1",
+      text: trunc(ln, 160),
+      by: "",
+    });
+  });
+
+  events.sort((a,b) => b.ts.localeCompare(a.ts));
+  document.getElementById("feed-count").textContent = `(${events.length})`;
+
+  // Update sub-toolbar Latest Event Ticker Pill
+  const tickerEl = document.getElementById("ticker-pill");
+  if(tickerEl){
+    const topGraphEv = events.find(e => !String(e.ts).startsWith("~")) || events[0];
+    if(topGraphEv){
+      tickerEl.style.display = "inline-flex";
+      tickerEl.innerHTML = `<span style="color:${topGraphEv.color};font-weight:700">●</span><span>${esc(trunc(topGraphEv.text, 44))}</span>`;
+      tickerEl.onclick = ()=>{
+        if(topGraphEv.navFact) selectFact(topGraphEv.navFact, true);
+        else if(topGraphEv.navIntent) selectIntent(topGraphEv.navIntent, true);
+        else openDrawerTab("activity");
+      };
+    } else {
+      tickerEl.style.display = "none";
+    }
+  }
+
+  const filtered = feedFilter === "all" ? events : events.filter(ev => ev.cat === feedFilter);
+  const listEl = document.getElementById("feed-list");
+  if(!filtered.length){
+    listEl.innerHTML = `<div style="color:var(--faint);padding:8px 0">No events matching filter.</div>`;
+    return;
+  }
+  listEl.innerHTML = filtered.slice(0, 120).map(ev=>{
+    const navAttr = ev.navFact ? ` data-nav-fact="${esc(ev.navFact)}"`
+                  : (ev.navIntent ? ` data-nav-intent="${esc(ev.navIntent)}"` : "");
+    const cls = navAttr ? "feed-item clickable" : "feed-item";
+    const timeLbl = ev.displayTs || (ev.ts ? ev.ts.replace("T"," ").slice(0,19) : "");
+    return `<div class="${cls}"${navAttr}>` +
+      `<div class="feed-meta"><span class="feed-tag" style="color:${ev.color}">${esc(ev.tag)}</span>` +
+      `<span>${esc(ev.by ? ev.by + " · " : "")}${esc(timeLbl)}</span></div>` +
+      `<div>${esc(ev.text)}</div></div>`;
+  }).join("");
+}
+
+/* ---- Read-Only On-Demand Terminal Peek ---- */
+let peekTimer = null, preferredPeekTarget = "", peekFollow = true, lastPeekRaw = "";
+
+function renderAnsiSafe(rawText){
+  // Strip CSI non-SGR sequences, convert basic foreground SGR codes to spans safely
+  const cleaned = String(rawText || "").replace(/\x1b\[[0-9;?]*[A-HJKSTfhlmnprsu]/g, match=>{
+    return match.endsWith("m") ? match : "";
+  });
+  const parts = cleaned.split(/\x1b\[([0-9;]*)m/);
+  let html = "", openSpan = false;
+  const colorMap = {"31":"ansi-red","91":"ansi-red","32":"ansi-grn","92":"ansi-grn","33":"ansi-ylw","93":"ansi-ylw",
+                    "34":"ansi-blu","94":"ansi-blu","35":"ansi-mag","95":"ansi-mag","36":"ansi-cyn","96":"ansi-cyn","90":"ansi-dim","2":"ansi-dim"};
+  for(let k = 0; k < parts.length; k++){
+    if(k % 2 === 0){
+      html += esc(parts[k]);
+    } else {
+      if(openSpan){ html += "</span>"; openSpan = false; }
+      const codes = parts[k].split(";");
+      for(const c of codes){
+        if(colorMap[c]){ html += `<span class="${colorMap[c]}">`; openSpan = true; break; }
+      }
+    }
+  }
+  if(openSpan) html += "</span>";
+  return html;
+}
+
+async function refreshPeekNow(){
+  const termEl = document.getElementById("peek-term");
+  const selEl = document.getElementById("peek-select");
+  const metaEl = document.getElementById("peek-meta");
+  if(!HAS_PEEK){
+    selEl.innerHTML = `<option value="">Static snapshot (no live server)</option>`;
+    termEl.textContent = "Terminal Peek is available when running `bane view --serve` alongside tmux workers.";
+    return;
+  }
   try{
-    const g=await fetchGraph();
-    if(JSON.stringify(g)!==JSON.stringify(lastGraph)){ lastGraph=g; render(g); }
-  }catch(e){ document.getElementById("live-txt").textContent="error"; }
+    const chosen = preferredPeekTarget || selEl.value || "";
+    const qs = new URLSearchParams();
+    if(chosen) qs.set("target", chosen);
+    if(currentTargetCode) qs.set("graph", currentTargetCode);
+    qs.set("lines", "120");
+    const r = await fetch(`${PEEK_URL}?${qs.toString()}`, {cache:"no-store"});
+    const data = await r.json();
+    preferredPeekTarget = "";
+    if(!data.available || !(data.panes || []).length){
+      selEl.innerHTML = `<option value="">No active tmux panes detected</option>`;
+      termEl.textContent = data.reason || "No live tmux session found on host. Start workers via tmux/commander to peek.";
+      return;
+    }
+    const curTarget = data.target || chosen || data.panes[0].target;
+    let curIdle = null;
+    selEl.innerHTML = data.panes.map(p=>{
+      const tier = p.model ? ` [${p.model}]` : "";
+      const peer = p.peer_name ? ` (${p.peer_name})` : "";
+      const idle = (p.idle_seconds !== undefined && p.idle_seconds !== null) ? ` · idle=${p.idle_seconds}s` : "";
+      const lbl = `${p.window || p.target}${peer}${tier} — ${p.command || "shell"}${idle}`;
+      const isCur = (p.target === curTarget || p.window === curTarget);
+      if(isCur && p.idle_seconds !== undefined && p.idle_seconds !== null) curIdle = p.idle_seconds;
+      return `<option value="${esc(p.target)}"${isCur ? " selected" : ""}>${esc(lbl)}</option>`;
+    }).join("");
+    if(!chosen && data.panes[0] && !data.output){
+      preferredPeekTarget = data.panes[0].target;
+      return refreshPeekNow();
+    }
+    lastPeekRaw = String(data.output || "");
+    termEl.innerHTML = data.error ? esc(data.error) : (renderAnsiSafe(data.output) || "(empty pane buffer)");
+    if(peekFollow) termEl.scrollTop = termEl.scrollHeight;
+    const idleMeta = curIdle !== null ? ` · idle=${curIdle}s` : "";
+    metaEl.textContent = `Read-only capture · ${data.target || curTarget}${idleMeta} · ${(data.captured_at || "").slice(11,19)}`;
+  }catch(err){
+    termEl.textContent = "Could not fetch terminal capture: " + err.message;
+  }
 }
-document.getElementById("btn-refresh").onclick=refresh;
-document.getElementById("btn-autorefresh").onclick=()=>{
-  auto=!auto;
-  const live=document.getElementById("live");
-  if(auto){
-    live.classList.remove("off");
-    document.getElementById("live-txt").textContent = POLL_URL && POLL_URL!=="__POLL_URL__" ? "live" : "static";
-    timer=setInterval(refresh, 2000);
+
+function syncPeekPolling(){
+  if(peekTimer){ clearInterval(peekTimer); peekTimer = null; }
+  const drawerOpen = document.getElementById("detail").classList.contains("show");
+  if(drawerOpen && activeDrawerTab === "peek" && HAS_PEEK && !document.hidden){
+    peekTimer = setInterval(refreshPeekNow, 2500);
+  }
+}
+
+/* ---- Campaign War Board (Multi-Target --root mode) ---- */
+function renderWarBoard(cp){
+  if(!cp || !cp.enabled) return;
+  const btn = document.getElementById("btn-warboard");
+  btn.style.display = "inline-block";
+  const targets = cp.targets || [];
+  btn.textContent = `⚔ war board (${targets.length})`;
+
+  if(!currentTargetCode && targets.length){
+    currentTargetCode = targets[0].code;
+  }
+
+  const workingTotal = targets.reduce((s,t) => s + (t.intents.claimed || 0), 0);
+  const flagsSubTotal = targets.reduce((s,t) => s + (t.flags_submitted || 0), 0);
+  const dlTxt = cp.deadline_epoch ? ` · slot remaining: ${formatBudgetLeft(cp.deadline_epoch)}` : "";
+  document.getElementById("wb-summary").textContent =
+    `${targets.length} target graph(s) · ${workingTotal} active worker claim(s) · ${flagsSubTotal} submitted flag(s)${dlTxt}`;
+
+  const grid = document.getElementById("wb-grid");
+  if(!targets.length){
+    grid.innerHTML = `<div style="color:var(--dim)">Waiting for target <code>.bane</code> directories under <code>${esc(cp.root)}</code>...</div>`;
+    return;
+  }
+  const paneTiers = cp.pane_tiers || {};
+  grid.innerHTML = targets.map(t=>{
+    const vf = (t.kinds.vuln || 0) + (t.kinds.finding || 0);
+    const sevs = t.severities || {};
+    const critHigh = (sevs.critical || 0) + (sevs.high || 0);
+    const totalI = (t.intents.done || 0) + (t.intents.open || 0);
+    const pct = t.status === "completed" ? 100 : (totalI > 0 ? Math.round(((t.intents.done || 0) / totalI) * 100) : 0);
+    const curCls = t.code === currentTargetCode ? "wb-card current" : "wb-card";
+    const helpChip = t.helps ? `<span class="chip sev-critical">⚑ HELP (${t.helps})</span>` : "";
+    const workChip = t.intents.claimed
+      ? `<span class="hud-pill work">⚡ ${t.intents.claimed} working</span>`
+      : `<span class="hud-pill">${t.intents.open} open</span>`;
+    const workerPills = (t.workers || []).slice(0, 3).map(w=>{
+      const ti = paneTiers[w];
+      const tag = ti && ti.model ? (ti.model.includes("flash") ? "·fast" : "·smart") : "";
+      return `<span class="chip" style="font-size:9.5px">${esc(w + tag)}</span>`;
+    }).join("");
+    return `<div class="${curCls}" data-wb-code="${esc(t.code)}">` +
+      `<div class="wb-top"><span class="wb-code">${esc(t.code)}</span>` +
+      `<span class="badge ${esc(t.status)}">${esc(t.status)}</span></div>` +
+      `<div class="wb-goal">${esc(t.goal || "—")}</div>` +
+      `<div class="wb-prog" title="${pct}% intents concluded (${t.intents.done || 0}/${totalI})"><span style="width:${pct}%"></span></div>` +
+      `<div class="wb-metrics">${helpChip}${workChip}` +
+      `<span class="hud-pill">${t.facts_total} facts</span>` +
+      (vf ? `<span class="hud-pill vuln">${vf} vuln/finding${critHigh?` (${critHigh} crit/high)`:""}</span>` : "") +
+      ((t.flags_submitted || t.flags_recorded) ? `<span class="hud-pill flag">🏁 ${t.flags_submitted}/${t.flags_submitted + t.flags_recorded}</span>` : "") +
+      workerPills +
+      `</div></div>`;
+  }).join("");
+}
+
+/* ---- DVR Scrubber UI controls ---- */
+function syncDvrControls(){
+  const range = document.getElementById("dvr-range");
+  const ticksEl = document.getElementById("dvr-ticks");
+  dvrMilestones = buildMilestones(latestRawGraph);
+  const maxIdx = Math.max(0, dvrMilestones.length - 1);
+  range.max = String(maxIdx);
+  if(dvrLive) range.value = String(maxIdx);
+
+  // Colored milestone ticks
+  if(maxIdx > 0){
+    ticksEl.innerHTML = dvrMilestones.map((m, idx)=>{
+      if(!m.color) return "";
+      const pct = (idx / maxIdx) * 100;
+      return `<span class="dvr-tick" style="left:${pct.toFixed(2)}%;background:${m.color}"></span>`;
+    }).join("");
   } else {
-    live.classList.add("off"); document.getElementById("live-txt").textContent="paused";
-    clearInterval(timer); timer=null;
+    ticksEl.innerHTML = "";
+  }
+  updateDvrLabel();
+}
+
+function updateDvrLabel(){
+  const range = document.getElementById("dvr-range");
+  const lbl = document.getElementById("dvr-label");
+  const liveBtn = document.getElementById("dvr-live");
+  const liveDot = document.getElementById("live");
+  liveBtn.classList.toggle("active", dvrLive);
+  if(dvrLive || !dvrMilestones.length){
+    lbl.textContent = `Live · ${dvrMilestones.length} milestone(s)`;
+    liveDot.classList.remove("replay");
+    return;
+  }
+  liveDot.classList.add("replay");
+  document.getElementById("live-txt").textContent = "replay";
+  const idx = Math.min(dvrMilestones.length - 1, Math.max(0, Number(range.value)));
+  const m = dvrMilestones[idx];
+  const clockPart = m.ts && m.ts.includes("T") ? m.ts.slice(11, 19) + " · " : "";
+  lbl.textContent = `[${idx + 1}/${dvrMilestones.length}] ${clockPart}${m.label}`;
+}
+
+function applyDvrStep(idx){
+  if(!latestRawGraph || !dvrMilestones.length) return;
+  const clamped = Math.min(dvrMilestones.length - 1, Math.max(0, idx));
+  document.getElementById("dvr-range").value = String(clamped);
+  dvrLive = false;
+  updateDvrLabel();
+  const sliced = sliceGraphAt(latestRawGraph, dvrMilestones[clamped].ts);
+  render(sliced);
+}
+
+function stopDvrPlay(){
+  dvrPlaying = false;
+  if(dvrTimer){ clearInterval(dvrTimer); dvrTimer = null; }
+  document.getElementById("dvr-play").textContent = "▶ Play";
+}
+
+function returnToLive(){
+  stopDvrPlay();
+  dvrLive = true;
+  if(auto && IS_LIVE_CAPABLE) document.getElementById("live-txt").textContent = "live";
+  else document.getElementById("live-txt").textContent = IS_LIVE_CAPABLE ? "paused" : "static";
+  syncDvrControls();
+  if(latestRawGraph) render(latestRawGraph);
+}
+
+/* ---- event delegation & UI bindings ---- */
+document.getElementById("detail").addEventListener("click", ev=>{
+  const tabBtn = ev.target.closest(".d-tab");
+  if(tabBtn){ openDrawerTab(tabBtn.dataset.tab); return; }
+
+  const copyBtn = ev.target.closest("[data-copy]");
+  if(copyBtn){
+    const txt = copyStore[Number(copyBtn.dataset.copy)] ?? "";
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(()=>{
+        const orig = copyBtn.textContent;
+        copyBtn.textContent = "copied!";
+        setTimeout(()=>{ copyBtn.textContent = orig; }, 1100);
+      });
+    }
+    return;
+  }
+  const pw = ev.target.closest("[data-peek-worker]");
+  if(pw){
+    preferredPeekTarget = pw.dataset.peekWorker;
+    openDrawerTab("peek");
+    return;
+  }
+  const nf = ev.target.closest("[data-nav-fact]");
+  if(nf){ selectFact(nf.dataset.navFact, true); return; }
+  const ni = ev.target.closest("[data-nav-intent]");
+  if(ni){ selectIntent(ni.dataset.navIntent, true); }
+});
+
+document.getElementById("feed-filters").addEventListener("click", ev=>{
+  const b = ev.target.closest("[data-ff]");
+  if(!b) return;
+  feedFilter = b.dataset.ff;
+  document.querySelectorAll("#feed-filters .pill-btn").forEach(x => x.classList.toggle("active", x === b));
+  if(window.__fg) renderActivityFeed(window.__fg);
+});
+
+document.getElementById("peek-select").onchange = () => refreshPeekNow();
+document.getElementById("peek-refresh").onclick = () => refreshPeekNow();
+document.getElementById("peek-follow").onclick = ()=>{
+  peekFollow = !peekFollow;
+  document.getElementById("peek-follow").classList.toggle("active", peekFollow);
+};
+document.getElementById("peek-copy").onclick = ()=>{
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(lastPeekRaw || "").then(()=>{
+      const b = document.getElementById("peek-copy");
+      b.textContent = "copied!";
+      setTimeout(()=>{ b.textContent = "copy"; }, 1100);
+    });
   }
 };
-refresh();
+document.getElementById("btn-export-svg").onclick = ()=>{
+  const svgClone = document.getElementById("svg").cloneNode(true);
+  svgClone.setAttribute("viewBox", `${graphBounds.x} ${graphBounds.y} ${Math.max(400, graphBounds.w)} ${Math.max(300, graphBounds.h)}`);
+  svgClone.style.background = "#010102";
+  const blob = new Blob([new XMLSerializer().serializeToString(svgClone)], {type:"image/svg+xml;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (currentTargetCode ? `bane-${currentTargetCode}` : "bane-graph") + ".svg";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1500);
+};
+document.getElementById("btn-open-feed").onclick = () => openDrawerTab("activity");
+document.getElementById("btn-open-peek").onclick = () => openDrawerTab("peek");
+document.getElementById("d-close").onclick = clearSelection;
+
+/* Search + Focus + Kind Filter bindings */
+const searchInput = document.getElementById("search-input");
+const searchClear = document.getElementById("search-clear");
+searchInput.addEventListener("input", ()=>{
+  filterQuery = searchInput.value.trim();
+  searchHitIdx = 0;
+  searchClear.style.display = filterQuery ? "block" : "none";
+  if(pinnedSelection) pinnedSelection = null;
+  restoreHighlight();
+});
+searchInput.addEventListener("keydown", ev=>{
+  if(ev.key === "Enter" && searchHits.length){
+    ev.preventDefault();
+    if(ev.shiftKey) searchHitIdx = (searchHitIdx - 1 + searchHits.length) % searchHits.length;
+    else searchHitIdx = (searchHitIdx + 1) % searchHits.length;
+    const hit = searchHits[searchHitIdx];
+    const scEl = document.getElementById("search-count");
+    if(scEl) scEl.textContent = `${searchHitIdx + 1}/${searchHits.length}`;
+    if(hit.type === "fact") selectFact(hit.id, true);
+    else selectIntent(hit.id, true);
+  }
+});
+searchClear.onclick = ()=>{
+  searchInput.value = ""; filterQuery = ""; searchHits = []; searchHitIdx = 0;
+  searchClear.style.display = "none";
+  const scEl = document.getElementById("search-count");
+  if(scEl) scEl.textContent = "";
+  restoreHighlight();
+};
+document.getElementById("focus-group").addEventListener("click", ev=>{
+  const b = ev.target.closest("[data-focus]");
+  if(!b) return;
+  focusMode = b.dataset.focus;
+  document.querySelectorAll("#focus-group .pill-btn").forEach(x => x.classList.toggle("active", x === b));
+  if(pinnedSelection) pinnedSelection = null;
+  restoreHighlight();
+});
+document.getElementById("kind-group").addEventListener("click", ev=>{
+  const b = ev.target.closest("[data-kind]");
+  if(!b) return;
+  kindFilter = b.dataset.kind;
+  document.querySelectorAll("#kind-group .pill-btn").forEach(x => x.classList.toggle("active", x === b));
+  if(pinnedSelection) pinnedSelection = null;
+  restoreHighlight();
+});
+
+/* War Board bindings */
+document.getElementById("btn-warboard").onclick = ()=>{
+  document.getElementById("warboard").classList.toggle("show");
+};
+document.getElementById("wb-close").onclick = ()=>{
+  document.getElementById("warboard").classList.remove("show");
+};
+document.getElementById("wb-grid").addEventListener("click", ev=>{
+  const card = ev.target.closest("[data-wb-code]");
+  if(!card) return;
+  currentTargetCode = card.dataset.wbCode;
+  lastEtag = "";
+  hasInitialFit = false;
+  prevSeenIds = null;
+  pinnedSelection = null;
+  document.getElementById("warboard").classList.remove("show");
+  if(campaignData) renderWarBoard(campaignData);
+  refresh();
+});
+
+/* DVR bindings */
+document.getElementById("btn-dvr").onclick = ()=>{
+  dvrOpen = !dvrOpen;
+  document.getElementById("btn-dvr").classList.toggle("active", dvrOpen);
+  document.getElementById("dvr-bar").classList.toggle("show", dvrOpen);
+  if(dvrOpen) syncDvrControls();
+  else if(!dvrLive) returnToLive();
+};
+document.getElementById("dvr-range").addEventListener("input", ev=>{
+  stopDvrPlay();
+  applyDvrStep(Number(ev.target.value));
+});
+document.getElementById("dvr-prev").onclick = ()=>{
+  stopDvrPlay();
+  const cur = dvrLive ? dvrMilestones.length - 1 : Number(document.getElementById("dvr-range").value);
+  applyDvrStep(cur - 1);
+};
+document.getElementById("dvr-next").onclick = ()=>{
+  stopDvrPlay();
+  const cur = dvrLive ? 0 : Number(document.getElementById("dvr-range").value);
+  if(cur + 1 >= dvrMilestones.length) returnToLive();
+  else applyDvrStep(cur + 1);
+};
+document.getElementById("dvr-play").onclick = ()=>{
+  if(dvrPlaying){ stopDvrPlay(); return; }
+  if(!dvrMilestones.length) return;
+  let cur = dvrLive ? 0 : Number(document.getElementById("dvr-range").value);
+  if(cur >= dvrMilestones.length - 1) cur = 0;
+  dvrPlaying = true;
+  document.getElementById("dvr-play").textContent = "⏸ Pause";
+  applyDvrStep(cur);
+  dvrTimer = setInterval(()=>{
+    const nxt = Number(document.getElementById("dvr-range").value) + 1;
+    if(nxt >= dvrMilestones.length){ stopDvrPlay(); return; }
+    applyDvrStep(nxt);
+  }, DVR_SPEEDS[dvrSpeedIdx].ms);
+};
+document.getElementById("dvr-speed").onclick = ()=>{
+  dvrSpeedIdx = (dvrSpeedIdx + 1) % DVR_SPEEDS.length;
+  document.getElementById("dvr-speed").textContent = DVR_SPEEDS[dvrSpeedIdx].lbl;
+  if(dvrPlaying){ stopDvrPlay(); document.getElementById("dvr-play").click(); }
+};
+document.getElementById("dvr-live").onclick = returnToLive;
+
+/* Legend & Minimap toggles */
+document.getElementById("legend-toggle").onclick = ()=>{
+  const c = document.getElementById("legend").classList.toggle("collapsed");
+  document.getElementById("legend-caret").textContent = c ? "▸" : "▾";
+};
+document.getElementById("mm-toggle").onclick = ()=>{
+  const c = document.getElementById("minimap-box").classList.toggle("collapsed");
+  document.getElementById("mm-caret").textContent = c ? "▸" : "▾";
+};
+
+/* ---- pan, zoom, minimap navigation & keyboard shortcuts ---- */
+let vb = {x:0, y:0, w:1000, h:700}, dragging = null, movedDuringDrag = false, mmDragging = false;
+const svgEl = document.getElementById("svg");
+const mmSvg = document.getElementById("minimap");
+
+function fit(){
+  vb = {x:graphBounds.x, y:graphBounds.y, w:Math.max(400, graphBounds.w), h:Math.max(300, graphBounds.h)};
+  applyVB();
+}
+function applyVB(){
+  svgEl.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const mmVp = document.getElementById("mm-vp");
+  mmVp.setAttribute("x", vb.x);
+  mmVp.setAttribute("y", vb.y);
+  mmVp.setAttribute("width", vb.w);
+  mmVp.setAttribute("height", vb.h);
+}
+
+function panFromMinimap(ev){
+  const r = mmSvg.getBoundingClientRect();
+  const gw = Math.max(400, graphBounds.w), gh = Math.max(300, graphBounds.h);
+  const scale = Math.min(r.width / gw, r.height / gh);
+  const ox = (r.width - gw * scale) / 2, oy = (r.height - gh * scale) / 2;
+  const gx = (ev.clientX - r.left - ox) / Math.max(1e-6, scale);
+  const gy = (ev.clientY - r.top - oy) / Math.max(1e-6, scale);
+  vb.x = gx - vb.w / 2;
+  vb.y = gy - vb.h / 2;
+  applyVB();
+}
+mmSvg.addEventListener("mousedown", ev => { ev.preventDefault(); mmDragging = true; panFromMinimap(ev); });
+
+svgEl.addEventListener("mousedown", e=>{
+  if(e.target.closest(".node") || e.target.closest(".frontier-node") || e.target.closest(".edge-label")) return;
+  dragging = {x:e.clientX, y:e.clientY};
+  movedDuringDrag = false;
+});
+window.addEventListener("mousemove", e=>{
+  if(mmDragging){ panFromMinimap(e); return; }
+  if(!dragging) return;
+  const r = svgEl.getBoundingClientRect();
+  const dxPx = e.clientX - dragging.x, dyPx = e.clientY - dragging.y;
+  if(Math.abs(dxPx) > 3 || Math.abs(dyPx) > 3) movedDuringDrag = true;
+  vb.x -= (dxPx / Math.max(1, r.width)) * vb.w;
+  vb.y -= (dyPx / Math.max(1, r.height)) * vb.h;
+  dragging.x = e.clientX; dragging.y = e.clientY;
+  applyVB();
+});
+window.addEventListener("mouseup", ()=>{ dragging = null; mmDragging = false; });
+svgEl.addEventListener("click", e=>{
+  if(!movedDuringDrag && !e.target.closest(".node") && !e.target.closest(".frontier-node") && !e.target.closest(".edge-label")){
+    if(pinnedSelection) clearSelection();
+  }
+});
+svgEl.addEventListener("wheel", e=>{
+  e.preventDefault();
+  const r = svgEl.getBoundingClientRect();
+  const sx = (e.clientX - r.left) / Math.max(1, r.width);
+  const sy = (e.clientY - r.top) / Math.max(1, r.height);
+  const f = e.deltaY > 0 ? 1.14 : 0.88;
+  const nw = vb.w * f, nh = vb.h * f;
+  vb.x += (vb.w - nw) * sx; vb.y += (vb.h - nh) * sy;
+  vb.w = nw; vb.h = nh;
+  applyVB();
+}, {passive:false});
+
+window.addEventListener("keydown", e=>{
+  const inInput = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
+  if(e.key === "Escape"){
+    if(inInput){ searchInput.blur(); return; }
+    if(document.getElementById("warboard").classList.contains("show")){
+      document.getElementById("warboard").classList.remove("show"); return;
+    }
+    clearSelection(); return;
+  }
+  if(inInput) return;
+  if(e.key === "/"){ e.preventDefault(); searchInput.focus(); searchInput.select(); }
+  else if(e.key === "f" || e.key === "F"){ fit(); }
+  else if(e.key === "1" || e.key === "2" || e.key === "3"){
+    const m = {"1":"all","2":"frontier","3":"chains"}[e.key];
+    const btn = document.querySelector(`#focus-group [data-focus="${m}"]`);
+    if(btn) btn.click();
+  } else if(dvrOpen && e.key === " "){
+    e.preventDefault(); document.getElementById("dvr-play").click();
+  } else if(dvrOpen && e.key === "ArrowLeft"){
+    e.preventDefault(); document.getElementById("dvr-prev").click();
+  } else if(dvrOpen && e.key === "ArrowRight"){
+    e.preventDefault(); document.getElementById("dvr-next").click();
+  }
+});
+document.getElementById("btn-fit").onclick = fit;
+
+/* ---- ETag-aware auto-refresh with background-tab pause ---- */
+let auto = false, timer = null;
+
+async function refresh(){
+  try{
+    if(HAS_CAMPAIGN){
+      const cp = await fetchCampaign();
+      if(cp && cp !== UNCHANGED){
+        campaignData = cp;
+        renderWarBoard(cp);
+      }
+    }
+    const g = await fetchGraph();
+    if(g === UNCHANGED) return;
+    latestRawGraph = g;
+    if(dvrOpen) syncDvrControls();
+    if(dvrLive){
+      render(g);
+      if(auto && IS_LIVE_CAPABLE) document.getElementById("live-txt").textContent = "live";
+    }
+  }catch(e){
+    if(dvrLive) document.getElementById("live-txt").textContent = "offline";
+  }
+}
+
+function setAuto(enable){
+  auto = Boolean(enable && IS_LIVE_CAPABLE);
+  const live = document.getElementById("live");
+  const btn = document.getElementById("btn-autorefresh");
+  if(timer){ clearInterval(timer); timer = null; }
+  if(auto){
+    live.classList.remove("off");
+    btn.classList.add("active");
+    if(dvrLive) document.getElementById("live-txt").textContent = "live";
+    if(!document.hidden) timer = setInterval(refresh, 2000);
+  } else {
+    live.classList.add("off");
+    btn.classList.remove("active");
+    if(dvrLive) document.getElementById("live-txt").textContent = IS_LIVE_CAPABLE ? "paused" : "static";
+  }
+}
+
+document.addEventListener("visibilitychange", ()=>{
+  syncWorkerClock();
+  syncPeekPolling();
+  if(!auto || !IS_LIVE_CAPABLE) return;
+  if(document.hidden){
+    if(timer){ clearInterval(timer); timer = null; }
+  } else {
+    refresh();
+    if(!timer) timer = setInterval(refresh, 2000);
+  }
+});
+
+document.getElementById("btn-refresh").onclick = () => { lastEtag = ""; lastCampaignEtag = ""; refresh(); };
+document.getElementById("btn-autorefresh").onclick = () => setAuto(!auto);
+
+refresh().then(()=>{ if(IS_LIVE_CAPABLE) setAuto(true); });
 </script>
 </body>
 </html>
