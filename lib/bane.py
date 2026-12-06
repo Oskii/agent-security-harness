@@ -21,18 +21,20 @@ Pure stdlib. See `bane --help` and SKILL.md.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import difflib
 import fcntl
 import json
 import os
 import re
 import secrets
+import shlex
 import subprocess
 import sys
 import tempfile
 import time
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 __version__ = "1.0.0"
@@ -45,10 +47,10 @@ AI_CHANNEL_NAME = "ai-channel.txt"
 PEER_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 _UNSET = object()
 
-# Offensive-work fact kinds. A typed fact carries structured `data`
-# (key=value scalars) so hosts/creds/vulns/flags can be counted, deduped
+# Offensive-work and audit fact kinds. A typed fact carries structured `data`
+# (key=value scalars) so hosts/creds/vulns/findings/flags can be counted, deduped
 # and cross-referenced instead of buried in prose.
-FACT_KINDS = ("host", "service", "cred", "vuln", "loot", "flag", "note")
+FACT_KINDS = ("host", "service", "cred", "vuln", "finding", "loot", "flag", "note")
 DATA_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
@@ -301,13 +303,14 @@ class Store:
             raise FGError("intent must have at least one `from` fact")
         if any(not isinstance(fid, str) for fid in fact_ids):
             raise FGError("intent `from` ids must be strings")
-        existing = {f["id"] for f in self.list_facts()}
         for fid in fact_ids:
-            if fid not in existing:
-                raise FGError(f"from fact {fid} does not exist")
             if fid == GOAL_ID:
                 raise FGError("`goal` cannot be used in `from`")
             _validate_lookup_id(fid, "fact")
+            p = self.facts_dir / f"{fid}.json"
+            if not p.exists():
+                raise FGError(f"from fact {fid} does not exist")
+            _read_node(p, "fact")
 
     def add_intent(
         self,
@@ -527,10 +530,11 @@ class Store:
             if intent.get("requires_confirmation") and not intent.get("confirmed_at"):
                 raise FGError(f"intent {iid} requires confirmation before it can be claimed")
             owner = intent.get("worker")
-            if owner and owner != worker:
+            if owner and owner != worker and not _is_claim_stale(intent):
                 raise FGError(f"intent {iid} claimed by {owner}")
             intent["worker"] = worker
             intent["status"] = "claimed"
+            intent["claimed_at"] = now_iso()
             self.save_intent(intent)
             return intent
 
@@ -539,10 +543,11 @@ class Store:
             intent = self.get_intent(iid)
             if intent["to"] is not None:
                 raise FGError(f"intent {iid} already concluded")
-            if intent.get("worker") and intent["worker"] != worker:
+            if intent.get("worker") and intent["worker"] != worker and not _is_claim_stale(intent):
                 raise FGError(f"intent {iid} claimed by {intent['worker']}")
             intent["worker"] = None
             intent["status"] = "open"
+            intent["claimed_at"] = None
             self.save_intent(intent)
             return intent
 
@@ -595,6 +600,23 @@ class Store:
             data["status"] = status
             if result_note:
                 data["result"] = result_note
+            fact["data"] = normalize_fact_data(data)
+            atomic_write_json(self.facts_dir / f"{fid}.json", fact)
+            return fact
+
+    def set_fact_verification(self, fid: str, verified: bool, issues: str | None = None) -> dict:
+        """Record verification status on a produced fact so downstream planners
+        can distinguish verified evidence from refuted claims."""
+        with self.locked():
+            fact = self.get_fact(fid)
+            if fid == GOAL_ID:
+                raise FGError("cannot set verification metadata on terminal goal fact")
+            data = dict(fact.get("data") or {})
+            data["verification"] = "verified" if verified else "failed"
+            if not verified and issues:
+                data["verification_issues"] = _scrub_inline(issues)[:300]
+            else:
+                data.pop("verification_issues", None)
             fact["data"] = normalize_fact_data(data)
             atomic_write_json(self.facts_dir / f"{fid}.json", fact)
             return fact
@@ -728,6 +750,8 @@ def _node_schema_errors(data: object, kind: str) -> list[str]:
             errors.append("'title' must be a string or null")
         if "doc" in data and data["doc"] is not None and not isinstance(data["doc"], str):
             errors.append("'doc' must be a string or null")
+        if "claimed_at" in data and data["claimed_at"] is not None and not isinstance(data["claimed_at"], str):
+            errors.append("'claimed_at' must be a string or null")
     elif kind == "hint":
         if not isinstance(data.get("content"), str):
             errors.append("missing string 'content'")
@@ -738,6 +762,33 @@ def _node_schema_errors(data: object, kind: str) -> list[str]:
     return errors
 
 
+def _claim_ttl_seconds() -> int:
+    try:
+        return max(1, int(os.environ.get("BANE_CLAIM_TTL", "1800")))
+    except ValueError:
+        return 1800
+
+
+def _is_claim_stale(intent: dict) -> bool:
+    """Return True if an open claim's lease timestamp has exceeded BANE_CLAIM_TTL."""
+    if not intent.get("worker"):
+        return False
+    claimed_at = intent.get("claimed_at")
+    if not isinstance(claimed_at, str) or not claimed_at.strip():
+        return False
+    try:
+        ts = claimed_at.strip()
+        if ts.endswith("Z"):
+            ts = ts[:-1] + "+00:00"
+        dt = datetime.fromisoformat(ts)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        age = time.time() - dt.timestamp()
+        return age > _claim_ttl_seconds()
+    except ValueError:
+        return False
+
+
 def _check_conclusion_permission(
     intent: dict, worker: str | None, allow_unconfirmed: bool,
 ) -> None:
@@ -746,7 +797,7 @@ def _check_conclusion_permission(
             f"intent {intent['id']} requires confirmation; run `bane confirm {intent['id']}` first"
         )
     owner = intent.get("worker")
-    if owner and owner != worker:
+    if owner and owner != worker and not _is_claim_stale(intent):
         raise FGError(f"intent {intent['id']} claimed by {owner}")
 
 
@@ -935,9 +986,13 @@ def validate_graph(store: Store) -> list[str]:
     return errors
 
 
-def frontier(store: Store) -> list[dict]:
-    intents = store.list_intents()
-    fact_ids = {f["id"] for f in store.list_facts()}
+def frontier(store: Store, *, graph_view: dict | None = None) -> list[dict]:
+    if graph_view is not None:
+        intents = graph_view["intents"]
+        fact_ids = set(graph_view["fact_ids"])
+    else:
+        intents = store.list_intents()
+        fact_ids = {f["id"] for f in store.list_facts()}
     ready = [i for i in intents if is_ready(i, fact_ids)]
     # claimed intents first (someone's already on them but they're still in-flight),
     # then by creation order.
@@ -948,8 +1003,8 @@ def frontier(store: Store) -> list[dict]:
 # --------------------------------------------------------------------------- #
 # renderers
 # --------------------------------------------------------------------------- #
-def render_status(store: Store) -> str:
-    g = build_graph_view(store)
+def render_status(store: Store, *, graph_view: dict | None = None) -> str:
+    g = graph_view if graph_view is not None else build_graph_view(store)
     p = g["project"]
     lines = []
     lines.append(
@@ -977,8 +1032,7 @@ def render_status(store: Store) -> str:
         lines.append(
             f"flag:   {f['id']} status={d.get('status', 'recorded')}{ch} value={_scrub_inline(str(d.get('value', '')))[:48]}"
         )
-    fr = frontier(store)
-    pool = []
+    fr = frontier(store, graph_view=g)
     if fr:
         lines.append("")
         lines.append("frontier (ready to work):")
@@ -987,7 +1041,8 @@ def render_status(store: Store) -> str:
             if i["requires_confirmation"] and not i["confirmed_at"]:
                 flag = "  [needs confirmation]"
             elif i["status"] == "claimed":
-                flag = f"  [claimed by {i['worker']}]"
+                stale = " (stale)" if _is_claim_stale(i) else ""
+                flag = f"  [claimed by {i['worker']}{stale}]"
             lines.append(f"  {i['id']}  from {i['from']}  {_scrub_inline(i['description'])[:80]}{flag}")
     elif g["open_intents"]:
         lines.append("")
@@ -997,7 +1052,7 @@ def render_status(store: Store) -> str:
         lines.append("(no open intents — dispatch a reason step or complete)")
     if g["hints"]:
         lines.append("")
-        lines.append(f"hints: {len(g['hints'])} (use `bane hint list`)")
+        lines.append(f"hints: {len(g['hints'])} (use `bane hint --list`)")
     return "\n".join(lines)
 
 
@@ -1005,50 +1060,90 @@ def render_status(store: Store) -> str:
 # recall — "have we done something like this before?"
 #
 # The model receives a task; before acting, it should consult the graph for
-# prior facts/intents whose title or description overlaps. This is the
-# "experience reuse" entry point: cheap substring + difflib similarity, no
-# embedding, no deps. Recall is by design TITLE+DESCRIPTION only — the heavy
-# `doc` field is opt-in via `bane doc <id>` once a candidate looks promising.
+# prior facts/intents whose title, structured data, or description overlaps.
+# Field-weighted token overlap + difflib fuzzy fallback; stdlib only.
 # --------------------------------------------------------------------------- #
 _RECALL_TOKEN_RE = re.compile(r"\w+", re.UNICODE)
+_RECALL_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "for",
+    "from", "how", "if", "in", "into", "is", "it", "its", "of", "on", "or",
+    "that", "the", "their", "then", "this", "to", "use", "using", "via",
+    "was", "were", "what", "when", "where", "which", "who", "why", "with",
+})
 
 
-def _recall_tokenize(text: str) -> list[str]:
-    """Lowercase + Unicode-word tokenization."""
+def _recall_tokenize(text: str, *, drop_stopwords: bool = False) -> list[str]:
+    """Lowercase + Unicode-word tokenization with optional stopword removal."""
     if not text:
         return []
-    return [tok for tok in _RECALL_TOKEN_RE.findall(text.lower()) if tok]
+    tokens = [tok for tok in _RECALL_TOKEN_RE.findall(text.lower()) if tok]
+    if not drop_stopwords:
+        return tokens
+    filtered = [t for t in tokens if t not in _RECALL_STOPWORDS]
+    return filtered if filtered else tokens
 
 
 def _recall_score(query: str, node: dict) -> float:
-    """Score a node against a free-text query. Combines:
-      - token overlap on title (weighted x2) and description
-      - difflib ratio against the joined haystack
+    """Score a node against a free-text query using true per-field weights:
+      - title tokens: 2.0x
+      - structured kind + data keys/values: 1.5x (plus exact value substring bonus)
+      - description tokens: 1.0x
+      - difflib fuzzy fallback for typos / partial identifiers
     Returns 0.0 if nothing useful matches."""
     title = (node.get("title") or "").lower()
     desc = (node.get("description") or "").lower()
-    haystack = f"{title} {title} {desc}".strip()  # title weighted x2
+    nkind = (node.get("kind") or "").lower()
+    data_dict = node.get("data") if isinstance(node.get("data"), dict) else {}
+    data_parts = [nkind] if nkind else []
+    for k, v in data_dict.items():
+        data_parts.append(f"{k} {v}".lower())
+    data_text = " ".join(data_parts).strip()
+
+    haystack = " ".join(p for p in (title, data_text, desc) if p).strip()
     if not haystack:
         return 0.0
-    q_tokens = set(_recall_tokenize(query))
+    q_tokens = list(dict.fromkeys(_recall_tokenize(query, drop_stopwords=True)))
     if not q_tokens:
         return 0.0
-    h_tokens = set(_recall_tokenize(haystack))
-    if not h_tokens:
+    title_toks = set(_recall_tokenize(title))
+    data_toks = set(_recall_tokenize(data_text))
+    desc_toks = set(_recall_tokenize(desc))
+    if not (title_toks | data_toks | desc_toks):
         return 0.0
-    overlap = len(q_tokens & h_tokens)
-    if overlap == 0:
-        # cheap difflib fallback for fuzzy matches (typo, partial English word)
-        ratio = difflib.SequenceMatcher(None, query.lower(), haystack).ratio()
+
+    weighted_hits = 0.0
+    matched = 0
+    for qt in q_tokens:
+        if qt in title_toks:
+            weighted_hits += 2.0
+            matched += 1
+        elif qt in data_toks:
+            weighted_hits += 1.5
+            matched += 1
+        elif qt in desc_toks:
+            weighted_hits += 1.0
+            matched += 1
+
+    q_lower = query.strip().lower()
+    exact_data_hit = any(
+        len(str(v)) >= 3 and (q_lower in str(v).lower() or str(v).lower() in q_lower)
+        for v in data_dict.values()
+    )
+    if matched == 0 and not exact_data_hit:
+        ratio = difflib.SequenceMatcher(None, q_lower, haystack).ratio()
         return ratio if ratio >= 0.45 else 0.0
-    overlap_score = overlap / max(1, len(q_tokens))
-    # add a small ratio bonus so longer aligned chunks edge out shorter ones
-    ratio_bonus = 0.2 * difflib.SequenceMatcher(None, query.lower(), haystack).ratio()
-    return overlap_score + ratio_bonus
+
+    # Normalize so description-only full match ~0.50, data match ~0.75, title match ~1.00
+    base_score = weighted_hits / (2.0 * max(1, len(q_tokens)))
+    if exact_data_hit:
+        base_score = max(base_score, 0.75)
+    ratio_bonus = 0.15 * difflib.SequenceMatcher(None, q_lower, haystack).ratio()
+    return base_score + ratio_bonus
 
 
 def recall(store: Store, query: str, limit: int = 5,
-           kinds: tuple[str, ...] = ("fact", "intent")) -> list[dict]:
+           kinds: tuple[str, ...] = ("fact", "intent"),
+           *, graph_view: dict | None = None) -> list[dict]:
     """Return top-N nodes by similarity to `query`. Each returned dict has:
         id, kind, title, description, has_doc, score
     Ordered by score desc, then by id (stable).
@@ -1057,7 +1152,8 @@ def recall(store: Store, query: str, limit: int = 5,
         return []
     candidates: list[dict] = []
     if "fact" in kinds:
-        for f in store.list_facts():
+        facts = graph_view["facts"] if graph_view is not None else store.list_facts()
+        for f in facts:
             if f.get("id") == GOAL_ID:
                 continue  # skip the terminal goal node
             s = _recall_score(query, f)
@@ -1071,7 +1167,8 @@ def recall(store: Store, query: str, limit: int = 5,
                     "score": s,
                 })
     if "intent" in kinds:
-        for i in store.list_intents():
+        intents = graph_view["intents"] if graph_view is not None else store.list_intents()
+        for i in intents:
             s = _recall_score(query, i)
             if s > 0:
                 candidates.append({
@@ -1108,14 +1205,17 @@ def render_recall(matches: list[dict], query: str) -> str:
 
 
 def render_history_block(store: Store, *, max_facts: int = 8,
-                         max_intents: int = 4) -> str:
+                         max_intents: int = 4,
+                         graph_view: dict | None = None) -> str:
     """Compact history snapshot for hook injection: recent confirmed facts
     + recently-done intents, title + one-line description only. The model
     eyeballs this to decide whether it has seen the current request before."""
-    facts = [f for f in store.list_facts() if f.get("id") != GOAL_ID]
+    raw_facts = graph_view["facts"] if graph_view is not None else store.list_facts()
+    facts = [f for f in raw_facts if f.get("id") != GOAL_ID]
     # facts are immutable; show most recent first
     facts.sort(key=lambda f: f.get("created_at", ""), reverse=True)
-    done = [i for i in store.list_intents() if not is_open(i)]
+    raw_intents = graph_view["intents"] if graph_view is not None else store.list_intents()
+    done = [i for i in raw_intents if not is_open(i)]
     done.sort(key=lambda i: i.get("concluded_at") or "", reverse=True)
 
     lines: list[str] = []
@@ -1149,12 +1249,13 @@ def render_graph_text(store: Store) -> str:
         src = f"  <- {_scrub_inline(f['source_intent'])}" if f.get("source_intent") else ""
         t = f"[{_scrub_inline(f['title'])}]  " if f.get("title") else ""
         k = f"<{f['kind']}>" if f.get("kind") else ""
+        ver = " [UNVERIFIED]" if (f.get("data") or {}).get("verification") == "failed" else ""
         data = ""
         if f.get("data"):
             pairs = " ".join(f"{key}={_scrub_inline(str(val))}" for key, val in f["data"].items())
             data = f"  ({pairs})"
         doc = "  📄" if f.get("doc") else ""
-        lines.append(f"  {f['id']}: {k}{t}{_scrub_inline(f['description'])}{data}{src}{doc}")
+        lines.append(f"  {f['id']}: {k}{ver}{t}{_scrub_inline(f['description'])}{data}{src}{doc}")
     lines.append("")
     lines.append("## intents")
     for i in g["intents"]:
@@ -1199,11 +1300,9 @@ def render_prompt(store: Store, template_text: str, time_budget: str = "") -> st
 
 def render_intent_prompt(store: Store, template_text: str, intent: dict) -> str:
     g = build_graph_view(store)
-    # Recall: surface prior facts/intents whose title/description look similar
-    # to THIS intent. Excludes the intent itself (it would otherwise score 1.0
-    # against its own description). Keep small (5) — the model just needs a
-    # short list of ids it can `bane doc` into.
-    matches = [m for m in recall(store, intent.get("description", ""), limit=6)
+    # Recall: surface prior facts/intents whose title/data/description look similar
+    # to THIS intent, reusing the in-memory graph_view to avoid a second disk scan.
+    matches = [m for m in recall(store, intent.get("description", ""), limit=6, graph_view=g)
                if m["id"] != intent["id"]][:5]
     recall_block = render_recall(matches, intent.get("description", "")) \
         if matches else "(no prior nodes look similar to this intent)"
@@ -1247,7 +1346,12 @@ def _hint_brief(h: dict) -> dict:
 def _to_yaml_like(g: dict) -> str:
     """Compact human-readable dump of the graph for prompts.
     Shows title + description (the two summary layers) but NOT `doc` — the
-    detailed layer is opt-in, read via `bane doc <id>`, so prompts stay small."""
+    detailed layer is opt-in, read via `bane doc <id>`, so prompts stay small.
+    Caps historical concluded intents so large graphs stay within token budgets."""
+    try:
+        max_done = max(5, int(os.environ.get("BANE_PROMPT_MAX_DONE_INTENTS", "40")))
+    except ValueError:
+        max_done = 40
     lines = []
     lines.append(f"project: status={_prompt_inline(g['project']['status'])}")
     lines.append(f"goal: {_prompt_inline(g['project']['goal'])}")
@@ -1256,20 +1360,34 @@ def _to_yaml_like(g: dict) -> str:
         src = f" (from {_prompt_inline(f['source_intent'])})" if f.get("source_intent") else ""
         title = f"[{_prompt_inline(f['title'])}] " if f.get("title") else ""
         kind = f"<{f['kind']}> " if f.get("kind") else ""
+        ver = "[UNVERIFIED] " if (f.get("data") or {}).get("verification") == "failed" else ""
         data = ""
         if f.get("data"):
             pairs = " ".join(f"{k}={_prompt_inline(str(v))}" for k, v in f["data"].items())
             data = f" {{{pairs}}}"
         has_doc = " (has doc)" if f.get("doc") else ""
         lines.append(
-            f"  - {f['id']}: {kind}{title}{_prompt_inline(f['description'])}{data}{src}{has_doc}"
+            f"  - {f['id']}: {kind}{ver}{title}{_prompt_inline(f['description'])}{data}{src}{has_doc}"
         )
     lines.append("intents:")
-    for i in g["intents"]:
+    open_list = [i for i in g["intents"] if is_open(i)]
+    done_list = [i for i in g["intents"] if not is_open(i)]
+    elided_done = 0
+    if len(done_list) > max_done:
+        elided_done = len(done_list) - max_done
+        done_list = done_list[-max_done:]
+    shown_intents = sorted(open_list + done_list, key=lambda x: x["id"])
+    if elided_done:
+        lines.append(
+            f"  # ({elided_done} older concluded intent(s) omitted; use `bane recall` or `bane graph` if needed)"
+        )
+    for i in shown_intents:
         to = i["to"] or "open"
         flag = ""
         if i["requires_confirmation"] and not i["confirmed_at"]:
             flag = " [needs_confirmation]"
+        elif i.get("status") == "claimed" and i.get("worker"):
+            flag = f" [claimed:{_prompt_inline(str(i['worker']))}]"
         title = f"[{_prompt_inline(i['title'])}] " if i.get("title") else ""
         has_doc = " (has doc)" if i.get("doc") else ""
         lines.append(
@@ -1362,8 +1480,13 @@ def extract_json_object(text: str) -> dict:
 # spawns a fresh engine per call). The last entry simply keeps retrying.
 # --------------------------------------------------------------------------- #
 _QUOTA_ERROR_RE = re.compile(
-    r"insufficient|balance|quota|exceeded|arrearage|billing|payment|"
-    r"401|unauthorized|invalid.{0,12}api.?key",
+    r"insufficient[ _-]?(?:balance|quota|funds|credits?)|"
+    r"quota[ _-]?exceeded|arrearage|credit balance is too low|"
+    r"billing[ _-]?(?:hard[ _-]?limit|error|not[ _-]?active)|"
+    r"payment[ _-]?required|authentication_error|"
+    r"(?<!http/1\.0 )(?<!http/1\.1 )(?<!http/2 )(?:error|status|code)[:= ]*401\b|"
+    r"(?<!http/1\.0 )(?<!http/1\.1 )(?<!http/2 )\b401[: ]+unauthorized|"
+    r"invalid.{0,12}api.?key",
     re.IGNORECASE,
 )
 
@@ -1439,19 +1562,25 @@ def run_claude(
     if not isinstance(model, str) or not model.strip():
         raise FGError("claude model cannot be empty")
     prefix = os.environ.get("BANE_BIN", "claude").split()
-    argv = prefix + [
-        "-p",
-        "--output-format", "json",
-        "--model", model,
-    ]
-    if skip_permissions:
-        argv.append("--dangerously-skip-permissions")
-    if append_system:
-        argv += ["--append-system-prompt", append_system]
     engine = prefix[0]
-    attempts = 1 + max(0, int(os.environ.get("BANE_RETRY_MODEL", "0")))
+    max_retries = max(0, int(os.environ.get("BANE_RETRY_MODEL", "0")))
+    max_attempts = 1 + max_retries
+    pool_size = len(_load_key_pool())
+    active_model = model
+    attempt = 0
+    rotations = 0
     last_error: FGError | None = None
-    for attempt in range(1, attempts + 1):
+    while attempt < max_attempts:
+        attempt += 1
+        argv = prefix + [
+            "-p",
+            "--output-format", "json",
+            "--model", active_model,
+        ]
+        if skip_permissions:
+            argv.append("--dangerously-skip-permissions")
+        if append_system:
+            argv += ["--append-system-prompt", append_system]
         try:
             return _run_engine_once(
                 argv, prompt, timeout, cwd, engine,
@@ -1460,16 +1589,22 @@ def run_claude(
             last_error = exc
             if "CLI not found" in str(exc):
                 raise  # not transient
-            if _is_quota_error(str(exc)) and _rotate_key():
+            if _is_quota_error(str(exc)) and pool_size > 0 and rotations < pool_size and _rotate_key():
+                rotations += 1
+                active_model = os.environ.get("BANE_MODEL") or active_model
+                # Rotating to a fresh pool entry (>1 keys) grants an immediate
+                # attempt even when BANE_RETRY_MODEL==0, capped by pool_size.
+                if pool_size > 1 and attempt >= max_attempts:
+                    max_attempts += 1
                 sys.stderr.write(
-                    f"[bane] quota/auth error (attempt {attempt}/{attempts}); "
-                    "key rotated — retrying immediately\n"
+                    f"[bane] quota/auth error (rotation {rotations}/{pool_size}); "
+                    f"key rotated (model={active_model}) — retrying immediately\n"
                 )
                 continue
-            if attempt < attempts:
+            if attempt < max_attempts:
                 backoff = min(120, 10 * (2 ** (attempt - 1)))
                 sys.stderr.write(
-                    f"[bane] engine call failed (attempt {attempt}/{attempts}): "
+                    f"[bane] engine call failed (attempt {attempt}/{max_attempts}): "
                     f"{exc}; retrying in {backoff}s\n"
                 )
                 time.sleep(backoff)
@@ -1640,7 +1775,7 @@ def cmd_pick(args) -> int:
         # next unclaimed item instead of failing on an unrelated lease.
         pool = [
             i for i in fr
-            if not args.claim or not i.get("worker") or i.get("worker") == worker
+            if not args.claim or not i.get("worker") or i.get("worker") == worker or _is_claim_stale(i)
         ]
     if not pool and args.any:
         # escape hatch: include intents not yet ready (e.g. awaiting confirmation)
@@ -1783,8 +1918,15 @@ def cmd_flag(args) -> int:
     except Exception as exc:  # ArenaError subclasses Exception
         store.update_flag_fact(fact["id"], "rejected", str(exc))
         raise FGError(f"submit failed, flag kept as {fact['id']} (recorded): {exc}") from exc
-    raw = json.dumps(reply.get("result", {}), ensure_ascii=False)
-    accepted = reply.get("status") == 200
+    if isinstance(reply, dict) and "correct" in reply:
+        accepted = bool(reply.get("correct"))
+        raw = json.dumps(reply, ensure_ascii=False)
+    elif isinstance(reply, dict) and "status" in reply:
+        accepted = reply.get("status") == 200
+        raw = json.dumps(reply.get("result", reply), ensure_ascii=False)
+    else:
+        accepted = bool(reply)
+        raw = json.dumps(reply, ensure_ascii=False)
     status = "submitted" if accepted else "rejected"
     store.update_flag_fact(fact["id"], status, raw[:500])
     print(f"{fact['id']} {status}: {raw[:300]}")
@@ -1822,7 +1964,12 @@ def cmd_arena(args) -> int:
         reply = client.get_hint(args.challenge_id)
     else:
         raise FGError(f"unknown arena action {action!r}")
-    print(json.dumps(reply.get("result", {}), ensure_ascii=False, indent=2))
+    out = (
+        reply["result"]
+        if isinstance(reply, dict) and "result" in reply and set(reply.keys()) <= {"status", "result"}
+        else reply
+    )
+    print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -2332,18 +2479,14 @@ def _hire_worker(cfg: dict, target: str, minutes: int, max_steps: int = 8,
         _tmux("new-session", "-d", "-s", session, "-n", "commander")
     engine = _bane_engine_prefix()
     base = Path(cfg.get("_base_dir", ".")).resolve()
+    store_arg = shlex.quote(f"{root}/{target}/.bane")
     command = (
-        f"cd {base} && {engine} --store {root}/{target}/.bane auto "
-        f"--minutes {minutes} --max-steps {max_steps}{(' ' + extra) if extra else ''}"
+        f"cd {shlex.quote(str(base))} && {engine} --store {store_arg} auto "
+        f"--minutes {int(minutes)} --max-steps {int(max_steps)}{(' ' + extra) if extra else ''}"
     )
     _tmux("new-window", "-d", "-t", session, "-n", window)
-    buf = tempfile.NamedTemporaryFile("w", delete=False, suffix=".sh")
-    buf.write(command + "\n")
-    buf.close()
-    _tmux("load-buffer", buf.name)
-    _tmux("paste-buffer", "-t", f"{session}:{window}")
+    _paste_tmux(f"{session}:{window}", command)
     _tmux("send-keys", "-t", f"{session}:{window}", "Enter")
-    os.unlink(buf.name)
     return True
 
 
@@ -2576,14 +2719,9 @@ def cmd_fleet(args) -> int:
                 first = False
             else:
                 _tmux("new-window", "-d", "-t", session, "-n", name)
-            # literal paste via buffer: avoids send-keys eating special chars
-            buf = tempfile.NamedTemporaryFile("w", delete=False, suffix=".sh")
-            buf.write(command + "\n")
-            buf.close()
-            _tmux("load-buffer", buf.name)
-            _tmux("paste-buffer", "-t", f"{session}:{name}")
+            # literal paste via unique named buffer: avoids global buffer races
+            _paste_tmux(f"{session}:{name}", command)
             _tmux("send-keys", "-t", f"{session}:{name}", "Enter")
-            os.unlink(buf.name)
             print(f"[fleet] {name}: {command}")
         print(f"[fleet] session {session!r} up — detach with Ctrl-b d; "
               f"loops run unattended. `bane fleet down` to stop.")
@@ -2654,7 +2792,7 @@ def cmd_sweep(args) -> int:
     if not root.is_dir():
         raise FGError(f"sweep root {root} is not a directory")
     graph_dirs = sorted(
-        p.parent for p in root.glob("*/.bane/project.json")
+        p.parent.parent for p in root.glob("*/.bane/project.json")
     )
     if not graph_dirs:
         raise FGError(f"no */.bane/project.json found under {root}")
@@ -2664,18 +2802,19 @@ def cmd_sweep(args) -> int:
     if args.minutes_per < 1:
         raise FGError("--minutes-per must be at least 1")
 
-    cli = [sys.executable, str(Path(__file__).resolve()), "auto"]
-    passthrough = ["--model", args.model]
+    cli = [sys.executable, str(Path(__file__).resolve())]
+    extra_flags: list[str] = []
     if args.skip_permissions:
-        passthrough.append("--skip-permissions")
+        extra_flags.append("--skip-permissions")
     if args.verify:
-        passthrough.append("--verify")
+        extra_flags.append("--verify")
     if args.templates:
-        passthrough.extend(["--templates", args.templates])
+        extra_flags.extend(["--templates", args.templates])
 
     print(f"[sweep] {len(graph_dirs)} challenge graph(s) under {root}")
     print(f"[sweep] deadline {datetime.fromtimestamp(deadline).strftime('%H:%M')} "
           f"({format_time_budget(deadline)})")
+    fast_fail_rounds = 0
     while time.time() < deadline:
         pending = []
         for d in graph_dirs:
@@ -2688,19 +2827,33 @@ def cmd_sweep(args) -> int:
         if not pending:
             print("[sweep] all challenge graphs completed")
             break
+        round_started = time.time()
+        round_errors = 0
         for d in pending:
             remaining = deadline - time.time()
             if remaining <= 0:
                 break
             budget = min(args.minutes_per, max(1, int(remaining // 60)))
+            active_model = os.environ.get("BANE_MODEL") or args.model
             print(f"\n[sweep] {d.name}: auto for {budget}m "
                   f"({len(pending)} pending, {format_time_budget(deadline)})")
             cmd = cli + [
                 "--store", str(d / ".bane"), "auto",
                 "--minutes", str(budget),
                 "--max-steps", str(args.max_steps),
-            ] + passthrough
-            subprocess.run(cmd, cwd=str(d), check=False)
+                "--model", active_model,
+            ] + extra_flags
+            res = subprocess.run(cmd, cwd=str(d), check=False)
+            if getattr(res, "returncode", 0) != 0:
+                round_errors += 1
+        if round_errors == len(pending) and (time.time() - round_started) < 2.0:
+            fast_fail_rounds += 1
+            if fast_fail_rounds >= 2:
+                print("[sweep] all targets failed immediately twice in a row — stopping")
+                break
+            time.sleep(2)
+        else:
+            fast_fail_rounds = 0
 
     done = 0
     for d in graph_dirs:
@@ -2898,7 +3051,7 @@ def _agents_system_prompt(store: Store) -> str:
         "  bane graph                   # full graph (facts + intents)\n"
         "  bane show fact <id>          # detail\n"
         "  bane fact \"<text>\" -k <kind> -d key=value   # record a TYPED fact\n"
-        "    kinds: host service cred vuln loot flag note\n"
+        "    kinds: host service cred vuln finding loot flag note\n"
         "  bane flag \"flag{...}\" -c <challenge> [--submit]   # capture a flag NOW\n"
         "  bane arena challenges|start|submit|hint ...        # platform API (if configured)\n"
         "  bane kb search \"<keywords>\"                       # offline technique/CVE kb\n"
@@ -2973,21 +3126,46 @@ def _dispatch_explore(store, templates_dir, intent, model, timeout, skip, cwd, a
         return 0
     if args.claim:
         store.claim_intent(intent["id"], worker)
-    envelope = run_claude(
-        prompt,
-        model=model, timeout=timeout, skip_permissions=skip,
-        append_system=_agents_system_prompt(store), cwd=cwd,
-    )
-    text = envelope.get("result", "")
-    payload = extract_json_object(text)
-    title, desc, doc, kind, fdata = _parse_explore_payload(payload)
-    # record the produced fact AND link the intent atomically — no orphan fact
-    # if a concurrent executor already concluded this intent (review C1/H1).
-    fact, intent = store.conclude_with_new_fact(
-        intent["id"], desc, worker, title=title, doc=doc, kind=kind, data=fdata,
-    )
+    try:
+        envelope = run_claude(
+            prompt,
+            model=model, timeout=timeout, skip_permissions=skip,
+            append_system=_agents_system_prompt(store), cwd=cwd,
+        )
+        text = envelope.get("result", "")
+        payload = extract_json_object(text)
+        title, desc, doc, kind, fdata = _parse_explore_payload(payload)
+        fact, intent = store.conclude_with_new_fact(
+            intent["id"], desc, worker, title=title, doc=doc, kind=kind, data=fdata,
+        )
+    except FGError:
+        refreshed = store.get_intent(intent["id"])
+        if refreshed["to"] is not None:
+            fact = store.get_fact(refreshed["to"])
+            print(f"[explore] {intent['id']} -> {fact['id']}: {fact['description']} (concluded via CLI)")
+            return 0
+        if args.claim:
+            try:
+                store.release_intent(intent["id"], worker)
+            except FGError:
+                pass
+        raise
     print(f"[explore] {intent['id']} -> {fact['id']}: {desc}")
     return 0
+
+
+def _render_verify_prompt(tpl: str, intent: dict, fact: dict) -> str:
+    fdata = json.dumps(fact.get("data") or {}, ensure_ascii=False)
+    return _replace_placeholders(tpl, {
+        "intent_id": intent["id"],
+        "intent_description": _scrub_inline(intent["description"]),
+        "intent_doc": (intent.get("doc") or "(none)").replace("```", "'''"),
+        "fact_id": fact["id"],
+        "result_kind": fact.get("kind") or "untyped",
+        "result_data": _scrub_inline(fdata),
+        "result_description": _scrub_inline(fact["description"]),
+        "result_doc": (fact.get("doc") or "(none)").replace("```", "'''"),
+    })
 
 
 def _dispatch_verify(store, templates_dir, model, timeout, skip, cwd, args) -> int:
@@ -2998,20 +3176,19 @@ def _dispatch_verify(store, templates_dir, model, timeout, skip, cwd, args) -> i
         raise FGError(f"intent {args.intent} not concluded yet")
     fact = store.get_fact(intent["to"])
     tpl = _load_template(templates_dir, "verify.md")
-    prompt = _replace_placeholders(tpl, {
-        "intent_description": _scrub_inline(intent["description"]),
-        "result_description": _scrub_inline(fact["description"]),
-    })
+    prompt = _render_verify_prompt(tpl, intent, fact)
     if args.dry_run:
         print(prompt)
         return 0
     envelope = run_claude(
         prompt, model=model, timeout=timeout, skip_permissions=skip,
-        append_system=None, cwd=cwd,
+        append_system=_agents_system_prompt(store), cwd=cwd,
     )
     text = envelope.get("result", "")
     payload = extract_json_object(text)
     verified, issues = _parse_verify_payload(payload)
+    if fact["id"] != GOAL_ID:
+        store.set_fact_verification(fact["id"], verified, issues)
     tag = "VERIFIED" if verified else "FAILED"
     print(f"[verify] {args.intent}: {tag}" + (f" — {issues}" if issues else ""))
     # A failed verification must be visible to shell scripts and CI callers;
@@ -3725,7 +3902,7 @@ def cmd_auto(args) -> int:
     """
     store = Store(Path(args.store))
     store.require()
-    templates_dir = Path(args.templates)
+    templates_dir = Path(args.templates) if getattr(args, "templates", None) else _resolve_templates_dir(args)
     model = args.model
     timeout = args.timeout
     skip = args.skip_permissions
@@ -3738,6 +3915,7 @@ def cmd_auto(args) -> int:
         raise FGError("--max-steps must be at least 1")
     if max_explore < 1:
         raise FGError("--max-explore must be at least 1")
+    parallel = max(1, int(getattr(args, "parallel", 1) or 1))
     verify = args.verify
     dry = args.dry_run
     deadline = deadline_from_args(args)
@@ -3745,7 +3923,7 @@ def cmd_auto(args) -> int:
         print(f"[auto] deadline {datetime.fromtimestamp(deadline).strftime('%Y-%m-%d %H:%M')} "
               f"({format_time_budget(deadline)})")
 
-    print(f"[auto] start  model={model} max_steps={max_steps} verify={verify}")
+    print(f"[auto] start  model={model} max_steps={max_steps} verify={verify} parallel={parallel}")
     noop_streak = 0
     reason_failures = 0  # transient API errors must not kill the loop
     explore_count = 0
@@ -3753,6 +3931,7 @@ def cmd_auto(args) -> int:
         if deadline is not None and time.time() >= deadline:
             print("[auto] deadline reached — stopping (record what you have)")
             break
+        step_model = os.environ.get("BANE_MODEL") or model
         args.time_budget = format_time_budget(deadline)
         project = store.load_project()
         if project["status"] == "completed":
@@ -3765,11 +3944,11 @@ def cmd_auto(args) -> int:
         if dry:
             # dry-run prints the rendered prompt; it never mutates the graph,
             # so one pass is enough (review L5: don't repeat max_steps times).
-            _dispatch_reason(store, templates_dir, model, timeout, skip, cwd, args)
+            _dispatch_reason(store, templates_dir, step_model, timeout, skip, cwd, args)
             break
         try:
             kind, summary = _run_reason_raw(
-                store, templates_dir, model, timeout, skip, cwd,
+                store, templates_dir, step_model, timeout, skip, cwd,
                 time_budget=getattr(args, "time_budget", "") or "",
             )
             reason_failures = 0
@@ -3796,10 +3975,11 @@ def cmd_auto(args) -> int:
         noop_streak = 0
 
         # 2) explore each ready intent, up to the per-step cap
-        auto_worker = _worker_id(model)
+        step_model = os.environ.get("BANE_MODEL") or model
+        auto_worker = _worker_id(step_model)
         ready = [
             i for i in frontier(store)
-            if not i.get("worker") or i.get("worker") == auto_worker
+            if not i.get("worker") or i.get("worker") == auto_worker or _is_claim_stale(i)
         ]
         if not ready:
             print(f"[auto] step {step}.2 no ready intents after reason")
@@ -3807,45 +3987,68 @@ def cmd_auto(args) -> int:
                 print("[auto] no graph change and no ready work — stopping")
                 break
             continue
+
+        batch: list[dict] = []
         for intent in ready:
-            if explore_count >= max_explore:
+            if explore_count + len(batch) >= max_explore:
                 print(f"[auto] explore cap ({max_explore}) reached this run")
                 break
             if intent["requires_confirmation"] and not intent["confirmed_at"]:
                 print(f"[auto] step {step}.2 skip {intent['id']} (needs confirmation)")
                 continue
-            print(f"[auto] step {step}.2 explore {intent['id']}")
+            batch.append(intent)
+
+        def _explore_one(idx: int, target_intent: dict) -> bool:
+            w_id = f"{step_model}-{os.getpid()}-{idx}" if parallel > 1 else None
+            print(f"[auto] step {step}.2 explore {target_intent['id']}")
             try:
                 _run_explore_raw(
-                    store, templates_dir, intent, model, timeout, skip, cwd,
-                    claim=True,
+                    store, templates_dir, target_intent, step_model, timeout, skip, cwd,
+                    claim=True, worker=w_id,
                 )
-                explore_count += 1
+                return True
             except FGError as exc:
-                if "already concluded" in str(exc):
-                    # the executor concluded the intent itself (`bane done`)
-                    # — that is a success, not a failure
+                if "already concluded" in str(exc) or store.get_intent(target_intent["id"])["to"] is not None:
+                    print(f"[auto]        {target_intent['id']} concluded by the executor itself")
+                    return True
+                print(f"[auto] explore {target_intent['id']} failed: {exc}")
+                return False
+
+        concluded_ids: list[str] = []
+        if parallel > 1 and len(batch) > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(parallel, len(batch))) as pool:
+                futs = {
+                    pool.submit(_explore_one, idx, it): it["id"]
+                    for idx, it in enumerate(batch)
+                }
+                for fut in concurrent.futures.as_completed(futs):
+                    iid = futs[fut]
+                    if fut.result():
+                        explore_count += 1
+                        concluded_ids.append(iid)
+        else:
+            for idx, it in enumerate(batch):
+                if _explore_one(idx, it):
                     explore_count += 1
-                    print(f"[auto]        {intent['id']} concluded by the executor itself")
-                    continue
-                print(f"[auto] explore {intent['id']} failed: {exc}")
-                continue
-            # 3) optional verify
-            if verify:
-                iid = intent["id"]
+                    concluded_ids.append(it["id"])
+
+        # 3) optional verify (runs for both JSON-returned and CLI-concluded intents)
+        if verify:
+            verify_model = os.environ.get("BANE_MODEL") or step_model
+            for iid in concluded_ids:
                 refreshed = store.get_intent(iid)
-                if refreshed["to"] is not None:
+                if refreshed["to"] is not None and refreshed["to"] != GOAL_ID:
                     print(f"[auto] step {step}.3 verify {iid}")
                     try:
                         verified, issues = _run_verify_raw(
-                            store, templates_dir, refreshed, model, timeout, skip, cwd
+                            store, templates_dir, refreshed, verify_model, timeout, skip, cwd
                         )
                         tag = "VERIFIED" if verified else "FAILED"
                         print(f"[auto]        verify {iid} -> {tag}" + (f": {issues}" if issues else ""))
                         if not verified:
                             store.add_hint(
                                 content=(
-                                    f"verification failed for {iid}: "
+                                    f"verification failed for {iid} (fact {refreshed['to']} marked UNVERIFIED): "
                                     f"{issues or 'the produced fact did not pass verification'}"
                                 ),
                                 creator="verify",
@@ -3880,44 +4083,53 @@ def _run_reason_raw(store, templates_dir, model, timeout, skip, cwd, time_budget
     return kind, summary
 
 
-def _run_explore_raw(store, templates_dir, intent, model, timeout, skip, cwd, claim=False) -> dict:
+def _run_explore_raw(store, templates_dir, intent, model, timeout, skip, cwd, claim=False, worker: str | None = None) -> dict:
     if intent["to"] is not None:
         return store.get_fact(intent["to"])
     if intent.get("requires_confirmation") and not intent.get("confirmed_at"):
         raise FGError(
             f"intent {intent['id']} requires confirmation; run `bane confirm {intent['id']}` first"
         )
-    worker = _worker_id(model)
+    worker = worker or _worker_id(model)
     tpl = _load_template(templates_dir, "explore.md")
     prompt = render_intent_prompt(store, tpl, intent)
     if claim:
         store.claim_intent(intent["id"], worker)
-    envelope = run_claude(
-        prompt, model=model, timeout=timeout, skip_permissions=skip,
-        append_system=_agents_system_prompt(store), cwd=cwd,
-    )
-    payload = extract_json_object(envelope.get("result", ""))
-    title, desc, doc, kind, fdata = _parse_explore_payload(payload)
-    # atomic fact-create + conclude: no orphan if a concurrent executor won (C1/H1)
-    fact, _ = store.conclude_with_new_fact(
-        intent["id"], desc, worker, title=title, doc=doc, kind=kind, data=fdata,
-    )
-    return fact
+    try:
+        envelope = run_claude(
+            prompt, model=model, timeout=timeout, skip_permissions=skip,
+            append_system=_agents_system_prompt(store), cwd=cwd,
+        )
+        payload = extract_json_object(envelope.get("result", ""))
+        title, desc, doc, kind, fdata = _parse_explore_payload(payload)
+        fact, _ = store.conclude_with_new_fact(
+            intent["id"], desc, worker, title=title, doc=doc, kind=kind, data=fdata,
+        )
+        return fact
+    except FGError:
+        refreshed = store.get_intent(intent["id"])
+        if refreshed["to"] is not None:
+            return store.get_fact(refreshed["to"])
+        if claim:
+            try:
+                store.release_intent(intent["id"], worker)
+            except FGError:
+                pass
+        raise
 
 
 def _run_verify_raw(store, templates_dir, intent, model, timeout, skip, cwd) -> tuple[bool, str]:
     fact = store.get_fact(intent["to"])
     tpl = _load_template(templates_dir, "verify.md")
-    prompt = _replace_placeholders(tpl, {
-        "intent_description": _scrub_inline(intent["description"]),
-        "result_description": _scrub_inline(fact["description"]),
-    })
+    prompt = _render_verify_prompt(tpl, intent, fact)
     envelope = run_claude(
         prompt, model=model, timeout=timeout, skip_permissions=skip,
-        append_system=None, cwd=cwd,
+        append_system=_agents_system_prompt(store), cwd=cwd,
     )
     payload = extract_json_object(envelope.get("result", ""))
     verified, issues = _parse_verify_payload(payload)
+    if fact["id"] != GOAL_ID:
+        store.set_fact_verification(fact["id"], verified, issues)
     return verified, issues
 
 
@@ -4030,12 +4242,15 @@ def _tmux_discover() -> list[dict]:
 
 
 def _paste_tmux(target: str, text: str) -> None:
+    buf_name = f"bane-{os.getpid()}-{secrets.token_hex(4)}"
     try:
-        subprocess.run(["tmux", "load-buffer", "-"], input=text, text=True, check=True)
-        subprocess.run(["tmux", "paste-buffer", "-t", target], check=True)
+        subprocess.run(["tmux", "load-buffer", "-b", buf_name, "-"], input=text, text=True, check=True)
+        subprocess.run(["tmux", "paste-buffer", "-d", "-b", buf_name, "-t", target], check=True)
     except FileNotFoundError:
         raise FGError("tmux not found on PATH")
     except subprocess.CalledProcessError as exc:
+        subprocess.run(["tmux", "delete-buffer", "-b", buf_name], check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         raise FGError(f"tmux paste failed for {target}: {exc}")
 
 
@@ -4679,13 +4894,110 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--verify", action="store_true", help="verify each explore result")
     sp.add_argument("--max-steps", type=int, default=8, help="max reason iterations")
     sp.add_argument("--max-explore", type=int, default=6, help="cap on explore dispatches")
+    sp.add_argument("--parallel", type=int, default=1,
+                    help="run up to N ready explore intents concurrently per step")
     sp.add_argument("--minutes", type=int, default=None,
                     help="stop after this many minutes (match slot budget)")
     sp.add_argument("--deadline", default=None,
                     help="stop at this ISO 8601 local time (e.g. 2026-10-17T13:00:00)")
     sp.set_defaults(func=cmd_auto)
 
+    sp = sub.add_parser(
+        "report", help="export a structured Markdown or JSON security report from the graph"
+    )
+    sp.add_argument("--format", choices=["md", "json"], default="md")
+    sp.add_argument("--out", default=None, help="write report to file instead of stdout")
+    sp.set_defaults(func=cmd_report)
+
     return p
+
+
+def render_report_markdown(store: Store) -> str:
+    g = build_graph_view(store)
+    p = g["project"]
+    facts = [f for f in g["facts"] if f.get("id") != GOAL_ID]
+    findings = [f for f in facts if f.get("kind") in ("finding", "vuln")]
+    other_facts = [f for f in facts if f.get("kind") not in ("finding", "vuln")]
+
+    sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4, "informational": 4}
+    findings.sort(key=lambda f: (
+        sev_rank.get(str((f.get("data") or {}).get("severity", "")).lower(), 5),
+        f["id"],
+    ))
+
+    lines = [
+        f"# Hackerbane Engagement Report",
+        "",
+        f"- **Status:** `{p.get('status')}`",
+        f"- **Goal:** {p.get('goal')}",
+    ]
+    if p.get("origin"):
+        lines.append(f"- **Origin:** {p.get('origin')}")
+    lines.extend([
+        f"- **Summary:** {len(findings)} finding/vuln node(s), {len(facts)} total fact(s), "
+        f"{len(g['done_intents'])} concluded / {len(g['open_intents'])} open intent(s)",
+        "",
+        "## Security Findings & Vulnerabilities",
+        "",
+    ])
+    if not findings:
+        lines.append("_No `finding` or `vuln` facts recorded._")
+        lines.append("")
+    else:
+        for f in findings:
+            d = f.get("data") or {}
+            sev = str(d.get("severity", "unspecified")).upper()
+            raw_ver = f.get("verification") or d.get("verification") or "unverified"
+            ver = "UNVERIFIED (FAILED)" if raw_ver == "failed" else str(raw_ver)
+            heading = f.get("title") or f["description"][:80]
+            lines.append(f"### [{sev}] {f['id']} — {heading} (`{ver}`)")
+            lines.append("")
+            lines.append(f"**Summary:** {f['description']}")
+            ver_issues = f.get("verification_issues") or d.get("verification_issues")
+            if ver_issues:
+                lines.append(f"**Verification Issues:** {ver_issues}")
+            meta = [
+                f"`{k}={v}`" for k, v in d.items()
+                if k not in ("severity", "verification", "verification_issues")
+            ]
+            if meta:
+                lines.append(f"**Metadata:** {', '.join(meta)}")
+            if f.get("doc"):
+                lines.extend(["", "**Evidence / Details:**", "", f["doc"].strip()])
+            lines.append("")
+
+    if other_facts:
+        lines.extend(["## Supporting Observations", ""])
+        for f in other_facts:
+            k = f"`{f['kind']}` " if f.get("kind") else ""
+            t = f"**{f['title']}** — " if f.get("title") else ""
+            lines.append(f"- **{f['id']}** ({k.strip() or 'fact'}): {t}{f['description']}")
+        lines.append("")
+
+    if g["open_intents"]:
+        lines.extend(["## Remaining Open Intents", ""])
+        for i in g["open_intents"]:
+            lines.append(f"- **{i['id']}** (from `{','.join(i['from'])}`): {i['description']}")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def cmd_report(args) -> int:
+    store = Store(Path(args.store))
+    store.require()
+    if args.format == "json":
+        content = json.dumps(build_graph_view(store), ensure_ascii=False, indent=2) + "\n"
+    else:
+        content = render_report_markdown(store)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(content, encoding="utf-8")
+        print(f"wrote report to {out_path}")
+    else:
+        sys.stdout.write(content)
+    return 0
 
 
 def _resolve_templates_dir(args) -> Path:

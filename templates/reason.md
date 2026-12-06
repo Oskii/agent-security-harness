@@ -96,7 +96,7 @@ Reject only when execution would be clearly inappropriate:
   the prior id in your description).
 
 # Context
-## Graph
+## Graph (facts, open intents, recent concluded intents, and hints)
 ```
 {graph_yaml}
 ```
@@ -104,14 +104,4 @@ Reject only when execution would be clearly inappropriate:
 ## Valid fact ids
 ```
 {fact_ids}
-```
-
-## Open intents
-```
-{open_intents}
-```
-
-## Hints (human)
-```
-{hints}
 ```

@@ -255,7 +255,9 @@ function esc(s){return (s||"").replace(/[<&>]/g,c=>({"<":"&lt;",">":"&gt;","&":"
 function trunc(s,n){s=s||"";return s.length>n?s.slice(0,n-1)+"…":s;}
 
 function nodeFill(kind){return {seed:"url(#g-blue)",derived:"url(#g-teal)",goal:"url(#g-amber)",
-  host:"url(#g-host)",service:"url(#g-service)",cred:"url(#g-cred)",vuln:"url(#g-vuln)",loot:"url(#g-loot)",flag:"url(#g-flag)"}[kind]||"url(#g-cyan)";}
+  host:"url(#g-host)",service:"url(#g-service)",cred:"url(#g-cred)",vuln:"url(#g-vuln)",finding:"url(#g-vuln)",loot:"url(#g-loot)",flag:"url(#g-flag)"}[kind]||"url(#g-cyan)";}
+
+let graphBounds={x:0,y:0,w:1000,h:700}, hasInitialFit=false;
 
 function render(g){
   const $ = id=>document.getElementById(id);
@@ -273,15 +275,15 @@ function render(g){
   $("empty").style.display="none";
 
   const svg=$("svg"), vp=$("viewport");
-  svg.setAttribute("viewBox",`0 0 ${L.width} ${L.height}`);
+  graphBounds={x:0,y:0,w:L.width,h:L.height};
 
   // edges
   const eg=$("edges"); eg.innerHTML="";
   L.edges.forEach((e,idx)=>{
     const s=L.pos[e.from];
-    const x1=s.x+190, y1=s.y+58/2;
+    const x1=s.x+205, y1=s.y+32;
     let x2,y2;
-    if(e.to){ const t=L.pos[e.to]; x2=t.x; y2=t.y+58/2; }
+    if(e.to){ const t=L.pos[e.to]; x2=t.x; y2=t.y+32; }
     else { x2=e.vx; y2=e.vy; }
     const mx=(x1+x2)/2;
     const col=statusColor(e.intent);
@@ -328,10 +330,12 @@ function render(g){
     g2.setAttribute("transform",`translate(${p.x},${p.y})`);
     g2.dataset.fact=id;
     const rect=document.createElementNS("http://www.w3.org/2000/svg","rect");
+    const unverified = (f.data||{}).verification==="failed";
     rect.setAttribute("width",205); rect.setAttribute("height",64);
     rect.setAttribute("rx",10); rect.setAttribute("fill",nodeFill(kind));
-    rect.setAttribute("stroke", kind==="goal"?"#d4b46a":"rgba(247,248,248,.14)");
-    rect.setAttribute("stroke-width", kind==="goal"?1.6:1);
+    rect.setAttribute("stroke", unverified?"#e5484d":(kind==="goal"?"#d4b46a":"rgba(247,248,248,.14)"));
+    rect.setAttribute("stroke-width", (kind==="goal"||unverified)?1.8:1);
+    if(unverified) rect.setAttribute("stroke-dasharray","5 3");
     g2.appendChild(rect);
     // top-left: id chip
     const idt=document.createElementNS("http://www.w3.org/2000/svg","text");
@@ -368,14 +372,14 @@ function render(g){
     g2.addEventListener("mouseleave",()=>unhighlight());
     ng.appendChild(g2);
   });
-  fit();
+  if(!hasInitialFit){ fit(); hasInitialFit=true; } else { applyVB(); }
 }
 
 /* ---- detail panel ---- */
 function showFact(f,g){
   const inE=(g.intents||[]).filter(i=>i.to===f.id);
   const outE=(g.intents||[]).filter(i=>(i.from||[]).includes(f.id));
-  const kindChip = f.kind?`<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;font-size:10px;font-weight:700;color:#fff;background:${({host:"#1e3a8a",service:"#0c4a6e",cred:"#581c87",vuln:"#7f1d1d",loot:"#78531b",flag:"#14532d",note:"#23252a"})[f.kind]||"#23252a"}">${esc(f.kind)}</span>`:"";
+  const kindChip = f.kind?`<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:6px;font-size:10px;font-weight:700;color:#fff;background:${({host:"#1e3a8a",service:"#0c4a6e",cred:"#581c87",vuln:"#7f1d1d",finding:"#7f1d1d",loot:"#78531b",flag:"#14532d",note:"#23252a"})[f.kind]||"#23252a"}">${esc(f.kind)}</span>`:"";
   const dataRows = f.data&&Object.keys(f.data).length?`<div class="k">data</div><pre>${esc(Object.entries(f.data).map(([k,v])=>k+" = "+v).join("\n"))}</pre>`:"";
   body(`<div class="k">fact</div><div class="v" style="color:var(--brass);font-weight:700">${esc(f.id)}${kindChip}${f.title?` &nbsp;·&nbsp; <span style="color:var(--txt)">${esc(f.title)}</span>`:""}</div>
     <div class="k">description (gist)</div><pre>${esc(f.description)}</pre>
@@ -432,7 +436,7 @@ function unhighlight(){
 let vb={x:0,y:0,w:1000,h:700}, dragging=null;
 const svgEl=document.getElementById("svg");
 function fit(){
-  const L=svgEl.viewBox.baseVal; vb={x:L.x,y:L.y,w:L.width,h:L.height}; applyVB();
+  vb={x:graphBounds.x,y:graphBounds.y,w:graphBounds.w,h:graphBounds.h}; applyVB();
 }
 function applyVB(){svgEl.setAttribute("viewBox",`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);}
 svgEl.addEventListener("mousedown",e=>{if(e.target.closest(".node")||e.target.closest(".edge-label"))return;dragging={x:e.clientX,y:e.clientY};});

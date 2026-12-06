@@ -80,9 +80,12 @@ PYEOF2
 # (verbatim from tmux-drive.sh; module path env-overridable as above)
 finish_flags() {  # finish_flags <code>
   python3 - "$1" <<'PYFIN'
-import glob, json, os, sys, importlib.util
+import fcntl, glob, json, os, sys, tempfile, importlib.util
 code = sys.argv[1]
 root = os.environ.get("BANE_ROOT", "/work/runs")
+store_dir = f"{root}/{code}/.bane"
+if not os.path.isdir(store_dir):
+    sys.exit(0)
 spec = importlib.util.spec_from_file_location(
     "arena", os.environ.get("BANE_ARENA_LIB", "/opt/bane/lib/arena.py"))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
@@ -90,9 +93,24 @@ try:
     client = m.ArenaClient.load(None)
 except Exception as exc:
     print(f"[finish] {code}: no arena ({exc})"); sys.exit(0)
-for path in sorted(glob.glob(f"{root}/{code}/.bane/facts/*.json")):
+
+def write_atomic(path, payload):
+    fd, tmp = tempfile.mkstemp(prefix=".fact.", suffix=".tmp", dir=os.path.dirname(path))
     try:
-        fact = json.load(open(path))
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+for path in sorted(glob.glob(f"{store_dir}/facts/*.json")):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            fact = json.load(fh)
     except Exception:
         continue
     if fact.get("kind") != "flag":
@@ -100,20 +118,29 @@ for path in sorted(glob.glob(f"{root}/{code}/.bane/facts/*.json")):
     data = fact.get("data") or {}
     if data.get("status") not in (None, "recorded") or not data.get("value"):
         continue
+    status_out = None
     try:
         r = client.submit_flag(code, data["value"])
-        fact["data"]["status"] = "submitted" if r.get("correct") else "rejected"
-        json.dump(fact, open(path, "w"), ensure_ascii=False, indent=2)
+        status_out = "submitted" if r.get("correct") else "rejected"
         print(f"[finish] {code}: submit {data['value'][:24]}… correct={r.get('correct')}")
     except Exception as exc:
         msg = str(exc)
         if "already" in msg.lower() or "409" in msg:
-            # duplicate submit = the flag WAS accepted earlier: absorb it
-            fact["data"]["status"] = "submitted"
-            json.dump(fact, open(path, "w"), ensure_ascii=False, indent=2)
+            status_out = "submitted"
             print(f"[finish] {code}: already submitted — marked ({data['value'][:20]}…)")
         else:
             print(f"[finish] {code}: submit failed ({exc})")
+    if status_out:
+        lock_path = f"{store_dir}/.lock"
+        with open(lock_path, "a+") as lfh:
+            fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    latest = json.load(fh)
+                latest.setdefault("data", {})["status"] = status_out
+                write_atomic(path, latest)
+            finally:
+                fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
 PYFIN
 }
 
@@ -199,13 +226,31 @@ trust_preset() {  # trust_preset <dir>
   mkdir -p "$dir/.claude"
   printf '%s\n' '{"permissions":{"defaultMode":"bypassPermissions"},"autoCompactEnabled":true}' > "$dir/.claude/settings.json"
   python3 - "$dir" <<'PYTRUST'
-import json, os, sys
+import fcntl, json, os, sys, tempfile
 path = os.path.expanduser("~/.claude.json")
-try: d = json.load(open(path))
-except Exception: d = {}
-d.setdefault("projects", {})[sys.argv[1]] = {
-    "hasTrustDialogAccepted": True, "bypassPermissionsModeAccepted": True}
-json.dump(d, open(path, "w"))
+lock = path + ".lock"
+with open(lock, "a+") as lfh:
+    fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+    try:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except Exception:
+            d = {}
+        d.setdefault("projects", {})[sys.argv[1]] = {
+            "hasTrustDialogAccepted": True, "bypassPermissionsModeAccepted": True}
+        fd, tmp = tempfile.mkstemp(prefix=".claude.", suffix=".tmp", dir=os.path.dirname(path) or ".")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(d, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+    finally:
+        fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
 PYTRUST
 }
 
@@ -378,6 +423,12 @@ except Exception: pass' 2>/dev/null)
   # pane_model()'s sed would feed claude a backslashed model id. TUI missions
   # are archived base64 so the watchdog can re-brief a restarted pane (a
   # relaunched claude is a FRESH session — nobody else will send its mission).
+  # Resolve default/general TUI mission BEFORE persisting pane-env so watchdog
+  # restarts can always re-brief a fresh session even when --mission was omitted.
+  if [[ "$mode" == tui && -z "$mission" ]]; then
+    if (( general )); then mission=$(general_mission "$code" "$addrs")
+    else mission=$(default_mission "$code" "$addrs" "$primary"); fi
+  fi
   local mission_b64=""
   [[ "$mode" == tui && "$engine" == claude && -n "$mission" ]] \
     && mission_b64=$(printf '%s' "$mission" | base64 -w0)
