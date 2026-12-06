@@ -75,7 +75,8 @@ bash install.sh                      # symlinks ~/.local/bin/bane + /bane-setup 
 # Opt in a target workspace (writes local ./.bane/ and project-scoped hooks)
 bane setup --goal "audit target service auth & state boundaries" --agents
 bane status                        # project status & ready frontier
-bane view --serve                  # live Hackerbane engagement graph UI
+bane view --serve                  # live Hackerbane engagement graph UI (or --root runs/ for War Board)
+bane watch                         # read-only live terminal dashboard for SSH/headless sessions
 ```
 
 Common graph commands:

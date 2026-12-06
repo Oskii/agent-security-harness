@@ -141,7 +141,8 @@ bane report [--format md|json] [--out report.md]              # structured asses
 bane validate                                                 # audit graph integrity (read-only)
 bane frontier                                                # ready intents only
 bane pick [--claim]                                          # next intent id
-bane view [--serve]                                          # open the HTML visualization
+bane view [--serve] [--root runs/]                           # open live HTML DAG / multi-target War Board
+bane watch [--root runs/] [--once]                           # read-only live terminal dashboard
 
 bane fact "<confirmed observation>" [--from-intent i003]     # add a fact
 bane intent --from f001 "reproduce with empty token"         # add work

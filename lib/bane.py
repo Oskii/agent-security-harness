@@ -3751,13 +3751,55 @@ def _read_pane_tiers(root_dir: Path | None) -> dict[str, dict[str, str]]:
     return out
 
 
+def _read_runtime_hud(root_dir: Path | None) -> dict[str, object]:
+    """Read-only model, gateway, key-pool, and claim-TTL telemetry without mutating env."""
+    model = os.environ.get("BANE_MODEL", "") or ""
+    gateway = os.environ.get("ANTHROPIC_BASE_URL", "") or ""
+    rotations_1h = 0
+    if root_dir is not None:
+        rot_env = root_dir / "rotated.env"
+        try:
+            for ln in rot_env.read_text(encoding="utf-8", errors="replace").splitlines():
+                ln = ln.strip()
+                if "BANE_MODEL=" in ln:
+                    model = ln.split("BANE_MODEL=", 1)[1].strip().strip('"').strip("'") or model
+                elif "ANTHROPIC_BASE_URL=" in ln:
+                    gateway = ln.split("ANTHROPIC_BASE_URL=", 1)[1].strip().strip('"').strip("'") or gateway
+        except OSError:
+            pass
+        tried_file = root_dir / ".rotated-tried.txt"
+        try:
+            now_ts = time.time()
+            for ln in tried_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                parts = ln.strip().split(" ", 1)
+                if parts and (now_ts - float(parts[0])) < 3600:
+                    rotations_1h += 1
+        except (OSError, ValueError):
+            pass
+    gw_host = ""
+    if gateway:
+        try:
+            import urllib.parse
+            gw_host = urllib.parse.urlsplit(gateway).hostname or ""
+        except Exception:
+            gw_host = ""
+    pool_size = len(_load_key_pool())
+    return {
+        "model": model,
+        "gateway_host": gw_host,
+        "key_pool_size": pool_size,
+        "rotations_1h": rotations_1h,
+        "claim_ttl_seconds": _claim_ttl_seconds(),
+    }
+
+
 def _infer_campaign_root(store: Store, explicit_root: Path | None = None) -> Path | None:
     if explicit_root is not None:
         return explicit_root
     # If store is <root>/<code>/.bane and <root> has .deadline or drive.log or pane-env, surface read-only telemetry
     try:
         cand = store.root.resolve().parent.parent
-        if any((cand / marker).exists() for marker in (".deadline", "drive.log", "pane-env")):
+        if any((cand / marker).exists() for marker in (".deadline", "drive.log", "pane-env", "rotated.env")):
             return cand
     except OSError:
         pass
@@ -3773,6 +3815,7 @@ def _build_view_payload(store: Store, campaign_root: Path | None = None) -> dict
         "supervisor_lines": _read_tail_lines(c_root / "drive.log", max_lines=50) if c_root else [],
         "deadline_epoch": _read_deadline_epoch(c_root),
         "pane_tiers": _read_pane_tiers(c_root),
+        "runtime": _read_runtime_hud(c_root),
     }
     return g
 
@@ -3806,7 +3849,7 @@ def _discover_campaign_stores(campaign_root: Path) -> dict[str, Store]:
 def _campaign_mtime_etag(campaign_root: Path) -> str:
     stores = _discover_campaign_stores(campaign_root)
     parts = [f"{code}:{_store_mtime_etag(st, campaign_root)}" for code, st in stores.items()]
-    for extra in (".deadline", "drive.log"):
+    for extra in (".deadline", "drive.log", "rotated.env", ".rotated-tried.txt"):
         try:
             s = (campaign_root / extra).stat()
             parts.append(f"{extra}:{s.st_size}:{s.st_mtime_ns}")
@@ -3883,6 +3926,7 @@ def _build_campaign_payload(campaign_root: Path) -> dict:
         "root": str(campaign_root),
         "deadline_epoch": _read_deadline_epoch(campaign_root),
         "pane_tiers": pane_tiers,
+        "runtime": _read_runtime_hud(campaign_root),
         "targets": targets,
     }
 
@@ -3971,7 +4015,7 @@ def _store_mtime_etag(store: Store, campaign_root: Path | None = None) -> str:
     sidecars = [store.project_file, store.root / AI_CHANNEL_NAME]
     c_root = _infer_campaign_root(store, campaign_root)
     if c_root is not None:
-        sidecars.extend([c_root / ".deadline", c_root / "drive.log"])
+        sidecars.extend([c_root / ".deadline", c_root / "drive.log", c_root / "rotated.env", c_root / ".rotated-tried.txt"])
     for sf in sidecars:
         try:
             st = sf.stat()
@@ -3996,6 +4040,26 @@ def _store_mtime_etag(store: Store, campaign_root: Path | None = None) -> str:
     return f'W/"{count}-{total_size}-{max_ns}"'
 
 
+def _tmux_idle_map() -> dict[str, int]:
+    """Optional read-only lookup of per-pane idle seconds via window_activity."""
+    try:
+        proc = subprocess.run(
+            ["tmux", "list-panes", "-a", "-F", "#{session_name}:#{window_index}.#{pane_index}\t#{window_activity}"],
+            capture_output=True, text=True, timeout=3,
+        )
+        if proc.returncode != 0:
+            return {}
+        now_s = int(time.time())
+        out: dict[str, int] = {}
+        for ln in proc.stdout.splitlines():
+            parts = ln.split("\t")
+            if len(parts) == 2 and parts[1].strip().isdigit():
+                out[parts[0]] = max(0, now_s - int(parts[1].strip()))
+        return out
+    except Exception:
+        return {}
+
+
 def _peek_payload(store: Store, campaign_root: Path | None, target_param: str | None, lines_param: int) -> dict:
     """Strictly read-only on-demand tmux pane discovery and terminal capture."""
     lines_cap = max(10, min(300, lines_param))
@@ -4004,6 +4068,7 @@ def _peek_payload(store: Store, campaign_root: Path | None, target_param: str | 
     except FGError as exc:
         return {"available": False, "reason": str(exc), "panes": [], "output": ""}
 
+    idle_by_target = _tmux_idle_map()
     peers_map: dict[str, str] = {}
     try:
         pdata = _load_peers(store)
@@ -4022,6 +4087,7 @@ def _peek_payload(store: Store, campaign_root: Path | None, target_param: str | 
         allowed_targets.add(tgt)
         win = row.get("window", "")
         tier = pane_tiers.get(win) or {}
+        idle_val = row.get("idle_seconds", idle_by_target.get(tgt))
         panes.append({
             "target": tgt,
             "session": row.get("session", ""),
@@ -4032,6 +4098,7 @@ def _peek_payload(store: Store, campaign_root: Path | None, target_param: str | 
             "peer_name": peers_map.get(tgt, ""),
             "model": tier.get("model", ""),
             "engine": tier.get("engine", ""),
+            "idle_seconds": idle_val,
         })
 
     if not target_param:
@@ -5478,11 +5545,20 @@ def cmd_watch(args) -> int:
             stdscr.nodelay(True)
             scroll = 0
             last_draw = 0.0
+            focused_code: str | None = None
             frame_lines: list[str] = []
             while True:
                 now = time.time()
                 if now - last_draw >= interval or not frame_lines:
-                    frame_lines = render_watch_screen(store=store, campaign_root=campaign_root).splitlines()
+                    if campaign_root is not None and focused_code:
+                        stores = _discover_campaign_stores(campaign_root)
+                        if focused_code in stores:
+                            frame_lines = render_watch_screen(store=stores[focused_code], campaign_root=None).splitlines()
+                        else:
+                            focused_code = None
+                            frame_lines = render_watch_screen(store=store, campaign_root=campaign_root).splitlines()
+                    else:
+                        frame_lines = render_watch_screen(store=store, campaign_root=campaign_root).splitlines()
                     last_draw = now
                     stdscr.erase()
                     h, w = stdscr.getmaxyx()
@@ -5494,7 +5570,8 @@ def cmd_watch(args) -> int:
                             stdscr.addnstr(row_idx, 0, ln, max(1, w - 1))
                         except curses.error:
                             pass
-                    footer = f"[q] quit  [j/k] scroll ({scroll}/{max_scroll})  [r] refresh  (read-only observer)"
+                    nav_hint = "  [1-9] target [0] board" if campaign_root is not None else ""
+                    footer = f"[q] quit  [j/k] scroll ({scroll}/{max_scroll})  [r] refresh{nav_hint}  (read-only)"
                     try:
                         stdscr.addnstr(h - 1, 0, footer, max(1, w - 1), curses.A_REVERSE)
                     except curses.error:
@@ -5511,6 +5588,17 @@ def cmd_watch(args) -> int:
                     last_draw = 0.0
                 elif ch in (ord("r"), ord("R")):
                     last_draw = 0.0
+                elif campaign_root is not None and ch == ord("0"):
+                    focused_code = None
+                    scroll = 0
+                    last_draw = 0.0
+                elif campaign_root is not None and ord("1") <= ch <= ord("9"):
+                    codes = list(_discover_campaign_stores(campaign_root).keys())
+                    idx = ch - ord("1")
+                    if idx < len(codes):
+                        focused_code = codes[idx]
+                        scroll = 0
+                        last_draw = 0.0
                 else:
                     time.sleep(0.08)
 

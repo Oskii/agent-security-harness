@@ -20,7 +20,7 @@
   body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
 
   /* top header + HUD */
-  header{display:flex;align-items:center;gap:12px;padding:9px 16px;
+  header{display:flex;align-items:center;gap:8px;padding:8px 14px;
     background:linear-gradient(180deg,#0f1011,#08080a);border-bottom:1px solid var(--line);
     z-index:20;flex-shrink:0}
   .brand{display:flex;align-items:center;gap:9px}
@@ -35,11 +35,11 @@
     background:rgba(212,180,106,.12);color:var(--brass-hover);border:1px solid rgba(212,180,106,.35);white-space:nowrap}
   .badge.completed{background:rgba(39,166,68,.15);color:#6ee787;border-color:rgba(39,166,68,.45)}
   .badge.stopped{background:rgba(229,72,77,.15);color:#fca5a5;border-color:rgba(229,72,77,.4)}
-  .goal{flex:1;color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:90px}
+  .goal{flex:1;color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:50px}
   .goal b{color:var(--brass);font-weight:600}
-  .stats{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);white-space:nowrap}
+  .stats{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--dim);white-space:nowrap}
   .stats span b{color:var(--txt)}
-  .hud-pill{padding:2px 7px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);font-size:10.5px}
+  .hud-pill{padding:2px 6px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);font-size:10px;white-space:nowrap}
   .hud-pill.work{border-color:rgba(230,204,138,.4);color:var(--brass-hover);background:rgba(212,180,106,.08)}
   .hud-pill.vuln{border-color:rgba(229,72,77,.45);color:#fca5a5;background:rgba(229,72,77,.1)}
   .hud-pill.flag{border-color:rgba(39,166,68,.45);color:#86efac;background:rgba(39,166,68,.1)}
@@ -51,7 +51,7 @@
   .live.off .pulse{background:var(--faint)}
   .live.replay .pulse{background:var(--brass)}
   button{background:var(--panel);color:var(--dim);border:1px solid var(--rule);
-    border-radius:6px;padding:4px 9px;font:inherit;font-size:11px;cursor:pointer}
+    border-radius:6px;padding:4px 8px;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
   button:hover{color:var(--txt);border-color:var(--brass);background:#151618}
   button.active{color:var(--brass-hover);border-color:var(--brass);background:rgba(212,180,106,.12)}
   button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
@@ -155,6 +155,18 @@
   .code-hdr{display:flex;justify-content:space-between;align-items:center;padding:3px 8px;background:#111317;
     border-bottom:1px solid var(--line);font-size:9.5px;color:var(--dim)}
   .code-wrap pre{margin:0;padding:8px 10px;overflow-x:auto;white-space:pre;color:#e5e7eb;font-size:10.5px;line-height:1.45}
+  .md-table{width:100%;border-collapse:collapse;margin:7px 0;font-size:10.5px;border:1px solid var(--line)}
+  .md-table th,.md-table td{padding:4px 7px;border:1px solid var(--line);text-align:left}
+  .md-table th{background:#121418;color:var(--brass-hover);font-weight:700}
+  .http-req{color:#60a5fa;font-weight:700}.http-ok{color:#4ade80;font-weight:700}
+  .http-err{color:#f87171;font-weight:700}.http-hdr{color:#e6cc8a}
+  #search-count{position:absolute;right:20px;font-size:9.5px;color:var(--brass);pointer-events:none}
+  #ticker-pill{display:none;align-items:center;gap:6px;max-width:340px;padding:2px 9px;border-radius:5px;
+    border:1px solid var(--line);background:var(--panel);font-size:10.5px;color:var(--dim);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+  #ticker-pill:hover{border-color:var(--brass);color:var(--txt)}
+  .wb-prog{height:4px;background:#181a1f;border-radius:2px;overflow:hidden;margin-top:2px}
+  .wb-prog > span{display:block;height:100%;background:linear-gradient(90deg,var(--brass),var(--teal))}
 
   /* Activity & Comms Feed */
   .feed-filter-row{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap;flex-shrink:0}
@@ -237,6 +249,7 @@
   <div class="live off" id="live"><span class="pulse"></span><span id="live-txt">static</span></div>
   <div class="ctrls">
     <button id="btn-dvr" title="Toggle Time-Travel Replay Scrubber">⏱ replay</button>
+    <button id="btn-export-svg" title="Download SVG graph snapshot">⬇ svg</button>
     <button id="btn-refresh" title="Refetch graph now">↻</button>
     <button id="btn-autorefresh" title="Toggle live 2s polling">live</button>
     <button id="btn-fit" title="Fit graph to viewport (F)">fit</button>
@@ -245,14 +258,15 @@
 
 <div class="subbar">
   <div class="search-wrap">
-    <input id="search-input" type="text" placeholder="Search nodes / CVE / worker (/)" autocomplete="off" spellcheck="false">
+    <input id="search-input" type="text" placeholder="Search / Enter to jump (/)" autocomplete="off" spellcheck="false" style="padding-right:52px;width:205px">
+    <span id="search-count"></span>
     <span id="search-clear" title="Clear search">✕</span>
   </div>
   <div class="seg-group" id="focus-group">
     <span class="seg-lbl">focus:</span>
-    <button class="pill-btn active" data-focus="all">All</button>
-    <button class="pill-btn" data-focus="frontier">Active Frontier</button>
-    <button class="pill-btn" data-focus="chains">Attack Chains</button>
+    <button class="pill-btn active" data-focus="all" title="Shortcut: 1">All</button>
+    <button class="pill-btn" data-focus="frontier" title="Shortcut: 2">Active Frontier</button>
+    <button class="pill-btn" data-focus="chains" title="Shortcut: 3">Attack Chains</button>
   </div>
   <div class="seg-group" id="kind-group">
     <span class="seg-lbl">kind:</span>
@@ -261,8 +275,10 @@
     <button class="pill-btn" data-kind="flag">Flag</button>
     <button class="pill-btn" data-kind="cred">Cred</button>
     <button class="pill-btn" data-kind="service">Host/Svc</button>
+    <button class="pill-btn" data-kind="unverified">Unverified</button>
   </div>
   <div class="subbar-spacer"></div>
+  <div id="ticker-pill" title="Latest campaign event — click to inspect"></div>
   <div class="seg-group">
     <button id="btn-open-feed" class="pill-btn" title="Open Activity &amp; Comms Feed">Activity Feed</button>
     <button id="btn-open-peek" class="pill-btn" title="Open Read-Only Live Terminal Peek">Terminal Peek</button>
@@ -359,6 +375,8 @@
     <div class="tab-pane" id="pane-peek">
       <div class="peek-bar">
         <select id="peek-select"><option value="">Discovering tmux panes...</option></select>
+        <button id="peek-follow" class="active" title="Toggle auto-scroll follow">⬇ follow</button>
+        <button id="peek-copy" title="Copy captured terminal buffer">copy</button>
         <button id="peek-refresh" title="Capture now">↻</button>
       </div>
       <div id="peek-meta" style="font-size:10px;color:var(--faint);margin-bottom:6px;flex-shrink:0">Read-only observer — zero keystrokes sent</div>
@@ -665,6 +683,9 @@ function buildMilestones(g){
       raw.push({ts: i.concluded_at, label: `${i.id} -> ${i.to}`, color: col});
     }
   });
+  (g.hints || []).forEach(h=>{
+    if(h.created_at) raw.push({ts: h.created_at, label: `hint ${h.id}: ${trunc(h.content, 30)}`, color: "#c084fc"});
+  });
   raw.sort((a,b) => a.ts.localeCompare(b.ts));
   // Deduplicate identical timestamps while keeping strongest highlight color
   const dedup = [];
@@ -818,6 +839,7 @@ let deadlinePillEl = null, deadlineEpochVal = null;
 let clockTimer = null;
 
 let filterQuery = "", focusMode = "all", kindFilter = "all";
+let searchHits = [], searchHitIdx = 0;
 let activeDrawerTab = "inspector", feedFilter = "all";
 
 function syncWorkerClock(){
@@ -850,6 +872,7 @@ function computeFilterTrace(g, L){
     const k = f.kind || "";
     if(kindFilter === "vuln") return k === "vuln" || k === "finding";
     if(kindFilter === "service") return k === "service" || k === "host";
+    if(kindFilter === "unverified") return (f.data || {}).verification === "failed";
     return k === kindFilter;
   };
 
@@ -894,22 +917,27 @@ function computeFilterTrace(g, L){
   }
 
   // Standard Search and/or Kind filter (include upstream lineage of hits for context)
+  searchHits = [];
   (g.facts || []).forEach(f=>{
     if(f.id === "goal" && !hasSearch && hasKind) return;
     if(matchesKind(f) && matchesSearchFact(f)){
       keepFacts.add(f.id);
+      if(hasSearch) searchHits.push({type:"fact", id:f.id});
       if(hasKind && !hasSearch) traceUpstreamOnly(f.id, keepFacts, keepIntents);
     }
   });
   (g.intents || []).forEach(i=>{
     if(hasSearch && !hasKind && matchesSearchIntent(i)){
       keepIntents.add(i.id);
+      searchHits.push({type:"intent", id:i.id});
       (i.from || []).forEach(fid => keepFacts.add(fid));
       if(i.to) keepFacts.add(i.to);
     } else if(keepFacts.has(i.to) && (i.from || []).some(fid => keepFacts.has(fid))){
       keepIntents.add(i.id);
     }
   });
+  const scEl = document.getElementById("search-count");
+  if(scEl) scEl.textContent = hasSearch ? (searchHits.length ? `${Math.min(searchHitIdx + 1, searchHits.length)}/${searchHits.length}` : "0/0") : "";
   return {keepFacts, keepIntents};
 }
 
@@ -968,6 +996,12 @@ function render(g){
   hud.push(`<span><b>${doneCount}</b> done</span>`);
   if(hints.length){
     hud.push(`<span class="hud-pill click" id="btn-hints" title="Inspect hints"><b>${hints.length}</b> hint${hints.length===1?"":"s"}</span>`);
+  }
+  const rt = telem.runtime || {};
+  if(rt.model || rt.key_pool_size){
+    const mShort = rt.model ? trunc(rt.model, 16) : "";
+    const kShort = rt.key_pool_size ? `🔑${Math.max(0, rt.key_pool_size - (rt.rotations_1h || 0))}/${rt.key_pool_size}` : "";
+    hud.push(`<span class="hud-pill" title="Active model &amp; key-pool health">${esc([mShort, kShort].filter(Boolean).join(" · "))}</span>`);
   }
   deadlineEpochVal = telem.deadline_epoch || null;
   if(deadlineEpochVal){
@@ -1128,27 +1162,33 @@ function render(g){
     const needsConfirm = i.requires_confirmation && !i.confirmed_at;
     const isNew = dvrLive && recentNewIds.has("i:" + i.id);
 
+    const startIso = i.claimed_at || i.created_at;
+    const ttlSec = ((telem.runtime || {}).claim_ttl_seconds) || 1800;
+    const ageSec = startIso ? Math.max(0, (Date.now() - Date.parse(startIso)) / 1000) : 0;
+    const isStale = Boolean(isClaimed && dvrLive && ageSec > ttlSec);
+
     const grp = svgElMake("g", {class:"frontier-node", transform:`translate(${p.x},${p.y})`});
     grp.dataset.intent = i.id;
 
     grp.appendChild(svgElMake("rect", {
       class: "card-bg",
       width: NW, height: NH, rx: 9,
-      fill: isClaimed ? "#14120a" : (needsConfirm ? "#190a0c" : "#0b0c0e"),
-      stroke: isNew ? "#6ee787" : col,
+      fill: isStale ? "#1c0d08" : (isClaimed ? "#14120a" : (needsConfirm ? "#190a0c" : "#0b0c0e")),
+      stroke: isStale ? "#f97316" : (isNew ? "#6ee787" : col),
       "stroke-width": isClaimed ? 1.9 : 1.3,
-      "stroke-dasharray": isClaimed ? "none" : "6 4",
+      "stroke-dasharray": isClaimed && !isStale ? "none" : "6 4",
     }));
 
     if(isClaimed){
-      grp.appendChild(svgElMake("rect", {x:0, y:8, width:3.5, height:NH-16, rx:2, fill:"#e6cc8a"}));
+      grp.appendChild(svgElMake("rect", {x:0, y:8, width:3.5, height:NH-16, rx:2, fill: isStale ? "#f97316" : "#e6cc8a"}));
     }
 
     const tierInfo = (i.worker && paneTiers[i.worker]) ? paneTiers[i.worker] : null;
     const tierTag = tierInfo && tierInfo.model ? (tierInfo.model.includes("flash") ? " [fast]" : " [smart]") : "";
-    const hdr = svgElMake("text", {x:11, y:19, fill:col, "font-size":"10.5", "font-weight":"700"});
+    const hdr = svgElMake("text", {x:11, y:19, fill: isStale ? "#fdba74" : col, "font-size":"10.5", "font-weight":"700"});
     if(isClaimed){
-      hdr.textContent = `⚡ ${i.id} · ${trunc((i.worker || "worker") + tierTag, 15)}`;
+      const stalePrefix = isStale ? "⚠ STALE · " : "⚡ ";
+      hdr.textContent = `${stalePrefix}${i.id} · ${trunc((i.worker || "worker") + tierTag, isStale ? 11 : 15)}`;
     } else if(needsConfirm){
       hdr.textContent = `⚠ ${i.id} · CONFIRM`;
     } else {
@@ -1156,11 +1196,10 @@ function render(g){
     }
     grp.appendChild(hdr);
 
-    const startIso = i.claimed_at || i.created_at;
     if(isClaimed && startIso && dvrLive){
       const timerTxt = svgElMake("text", {
         x: NW - 10, y: 19, "text-anchor": "end",
-        fill: "#e6cc8a", "font-size": "10", "font-weight": "700",
+        fill: isStale ? "#fb923c" : "#e6cc8a", "font-size": "10", "font-weight": "700",
       });
       timerTxt.textContent = formatElapsed(startIso);
       grp.appendChild(timerTxt);
@@ -1322,10 +1361,33 @@ function renderInlineMd(escapedLine){
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
 }
 
+function highlightCodeBlock(rawBlock, lang){
+  const l = String(lang || "").toLowerCase();
+  if(!["http","https","curl","bash","sh"].includes(l) && !/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|HTTP\/)/m.test(rawBlock)){
+    return esc(rawBlock);
+  }
+  return String(rawBlock).split(/\r?\n/).map(ln=>{
+    if(/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+\S+/.test(ln)){
+      return `<span class="http-req">${esc(ln)}</span>`;
+    }
+    if(/^HTTP\/[\d.]+\s+2\d\d\b/.test(ln)){
+      return `<span class="http-ok">${esc(ln)}</span>`;
+    }
+    if(/^HTTP\/[\d.]+\s+[45]\d\d\b/.test(ln)){
+      return `<span class="http-err">${esc(ln)}</span>`;
+    }
+    const hdrM = /^([A-Za-z0-9-]+:\s*)(.+)$/.exec(ln);
+    if(hdrM && l.startsWith("http")){
+      return `<span class="http-hdr">${esc(hdrM[1])}</span>${esc(hdrM[2])}`;
+    }
+    return esc(ln);
+  }).join("\n");
+}
+
 function renderMarkdown(raw){
   const lines = String(raw || "").split(/\r?\n/);
   const out = [];
-  let inCode = false, codeLang = "", codeBuf = [], listBuf = [];
+  let inCode = false, codeLang = "", codeBuf = [], listBuf = [], tableBuf = [];
 
   const flushList = ()=>{
     if(!listBuf.length) return;
@@ -1333,10 +1395,26 @@ function renderMarkdown(raw){
     listBuf = [];
   };
 
+  const flushTable = ()=>{
+    if(!tableBuf.length) return;
+    const parseRow = r => r.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").map(c => renderInlineMd(esc(c.trim())));
+    if(tableBuf.length >= 2 && /^\|?[\s:-]+\|[\s|:-]*$/.test(tableBuf[1].trim())){
+      const hdrs = parseRow(tableBuf[0]);
+      const bodyRows = tableBuf.slice(2).map(parseRow);
+      out.push(
+        `<table class="md-table"><thead><tr>${hdrs.map(h=>`<th>${h}</th>`).join("")}</tr></thead>` +
+        `<tbody>${bodyRows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+      );
+    } else {
+      tableBuf.forEach(r => out.push(`<p>${renderInlineMd(esc(r))}</p>`));
+    }
+    tableBuf = [];
+  };
+
   for(let idx = 0; idx < lines.length; idx++){
     const ln = lines[idx];
     if(ln.startsWith("```")){
-      flushList();
+      flushList(); flushTable();
       if(!inCode){
         inCode = true; codeLang = ln.slice(3).trim() || "text"; codeBuf = [];
       } else {
@@ -1345,7 +1423,7 @@ function renderMarkdown(raw){
         out.push(
           `<div class="code-wrap"><div class="code-hdr"><span>${esc(codeLang)}</span>` +
           `<button class="copy-btn" data-copy="${cIdx}">copy</button></div>` +
-          `<pre>${esc(rawBlock)}</pre></div>`
+          `<pre>${highlightCodeBlock(rawBlock, codeLang)}</pre></div>`
         );
         inCode = false; codeLang = ""; codeBuf = [];
       }
@@ -1353,7 +1431,13 @@ function renderMarkdown(raw){
     }
     if(inCode){ codeBuf.push(ln); continue; }
     const trimmed = ln.trim();
-    if(!trimmed){ flushList(); continue; }
+    if(!trimmed){ flushList(); flushTable(); continue; }
+    if(trimmed.startsWith("|") && trimmed.includes("|", 1)){
+      flushList();
+      tableBuf.push(trimmed);
+      continue;
+    }
+    flushTable();
     const hMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
     if(hMatch){
       flushList();
@@ -1366,14 +1450,14 @@ function renderMarkdown(raw){
     flushList();
     out.push(`<p>${renderInlineMd(esc(ln))}</p>`);
   }
-  flushList();
+  flushList(); flushTable();
   if(inCode && codeBuf.length){
     const rawBlock = codeBuf.join("\n");
     const cIdx = registerCopy(rawBlock);
     out.push(
       `<div class="code-wrap"><div class="code-hdr"><span>${esc(codeLang || "text")}</span>` +
       `<button class="copy-btn" data-copy="${cIdx}">copy</button></div>` +
-      `<pre>${esc(rawBlock)}</pre></div>`
+      `<pre>${highlightCodeBlock(rawBlock, codeLang)}</pre></div>`
     );
   }
   return out.join("") || `<p>${esc(raw)}</p>`;
@@ -1578,6 +1662,23 @@ function renderActivityFeed(g){
   events.sort((a,b) => b.ts.localeCompare(a.ts));
   document.getElementById("feed-count").textContent = `(${events.length})`;
 
+  // Update sub-toolbar Latest Event Ticker Pill
+  const tickerEl = document.getElementById("ticker-pill");
+  if(tickerEl){
+    const topGraphEv = events.find(e => !String(e.ts).startsWith("~")) || events[0];
+    if(topGraphEv){
+      tickerEl.style.display = "inline-flex";
+      tickerEl.innerHTML = `<span style="color:${topGraphEv.color};font-weight:700">●</span><span>${esc(trunc(topGraphEv.text, 44))}</span>`;
+      tickerEl.onclick = ()=>{
+        if(topGraphEv.navFact) selectFact(topGraphEv.navFact, true);
+        else if(topGraphEv.navIntent) selectIntent(topGraphEv.navIntent, true);
+        else openDrawerTab("activity");
+      };
+    } else {
+      tickerEl.style.display = "none";
+    }
+  }
+
   const filtered = feedFilter === "all" ? events : events.filter(ev => ev.cat === feedFilter);
   const listEl = document.getElementById("feed-list");
   if(!filtered.length){
@@ -1597,7 +1698,7 @@ function renderActivityFeed(g){
 }
 
 /* ---- Read-Only On-Demand Terminal Peek ---- */
-let peekTimer = null, preferredPeekTarget = "";
+let peekTimer = null, preferredPeekTarget = "", peekFollow = true, lastPeekRaw = "";
 
 function renderAnsiSafe(rawText){
   // Strip CSI non-SGR sequences, convert basic foreground SGR codes to spans safely
@@ -1647,22 +1748,25 @@ async function refreshPeekNow(){
       return;
     }
     const curTarget = data.target || chosen || data.panes[0].target;
+    let curIdle = null;
     selEl.innerHTML = data.panes.map(p=>{
       const tier = p.model ? ` [${p.model}]` : "";
       const peer = p.peer_name ? ` (${p.peer_name})` : "";
-      const lbl = `${p.window || p.target}${peer}${tier} — ${p.command || "shell"}`;
-      const sel = (p.target === curTarget || p.window === curTarget) ? " selected" : "";
-      return `<option value="${esc(p.target)}"${sel}>${esc(lbl)}</option>`;
+      const idle = (p.idle_seconds !== undefined && p.idle_seconds !== null) ? ` · idle=${p.idle_seconds}s` : "";
+      const lbl = `${p.window || p.target}${peer}${tier} — ${p.command || "shell"}${idle}`;
+      const isCur = (p.target === curTarget || p.window === curTarget);
+      if(isCur && p.idle_seconds !== undefined && p.idle_seconds !== null) curIdle = p.idle_seconds;
+      return `<option value="${esc(p.target)}"${isCur ? " selected" : ""}>${esc(lbl)}</option>`;
     }).join("");
     if(!chosen && data.panes[0] && !data.output){
-      // First open discovered panes; immediately fetch the selected pane's buffer
       preferredPeekTarget = data.panes[0].target;
       return refreshPeekNow();
     }
-    const stickBottom = (termEl.scrollHeight - termEl.scrollTop - termEl.clientHeight) < 40;
+    lastPeekRaw = String(data.output || "");
     termEl.innerHTML = data.error ? esc(data.error) : (renderAnsiSafe(data.output) || "(empty pane buffer)");
-    if(stickBottom) termEl.scrollTop = termEl.scrollHeight;
-    metaEl.textContent = `Read-only capture · ${data.target || curTarget} · ${(data.captured_at || "").slice(11,19)}`;
+    if(peekFollow) termEl.scrollTop = termEl.scrollHeight;
+    const idleMeta = curIdle !== null ? ` · idle=${curIdle}s` : "";
+    metaEl.textContent = `Read-only capture · ${data.target || curTarget}${idleMeta} · ${(data.captured_at || "").slice(11,19)}`;
   }catch(err){
     termEl.textContent = "Could not fetch terminal capture: " + err.message;
   }
@@ -1699,21 +1803,33 @@ function renderWarBoard(cp){
     grid.innerHTML = `<div style="color:var(--dim)">Waiting for target <code>.bane</code> directories under <code>${esc(cp.root)}</code>...</div>`;
     return;
   }
+  const paneTiers = cp.pane_tiers || {};
   grid.innerHTML = targets.map(t=>{
     const vf = (t.kinds.vuln || 0) + (t.kinds.finding || 0);
+    const sevs = t.severities || {};
+    const critHigh = (sevs.critical || 0) + (sevs.high || 0);
+    const totalI = (t.intents.done || 0) + (t.intents.open || 0);
+    const pct = t.status === "completed" ? 100 : (totalI > 0 ? Math.round(((t.intents.done || 0) / totalI) * 100) : 0);
     const curCls = t.code === currentTargetCode ? "wb-card current" : "wb-card";
     const helpChip = t.helps ? `<span class="chip sev-critical">⚑ HELP (${t.helps})</span>` : "";
     const workChip = t.intents.claimed
       ? `<span class="hud-pill work">⚡ ${t.intents.claimed} working</span>`
       : `<span class="hud-pill">${t.intents.open} open</span>`;
+    const workerPills = (t.workers || []).slice(0, 3).map(w=>{
+      const ti = paneTiers[w];
+      const tag = ti && ti.model ? (ti.model.includes("flash") ? "·fast" : "·smart") : "";
+      return `<span class="chip" style="font-size:9.5px">${esc(w + tag)}</span>`;
+    }).join("");
     return `<div class="${curCls}" data-wb-code="${esc(t.code)}">` +
       `<div class="wb-top"><span class="wb-code">${esc(t.code)}</span>` +
       `<span class="badge ${esc(t.status)}">${esc(t.status)}</span></div>` +
       `<div class="wb-goal">${esc(t.goal || "—")}</div>` +
+      `<div class="wb-prog" title="${pct}% intents concluded (${t.intents.done || 0}/${totalI})"><span style="width:${pct}%"></span></div>` +
       `<div class="wb-metrics">${helpChip}${workChip}` +
       `<span class="hud-pill">${t.facts_total} facts</span>` +
-      (vf ? `<span class="hud-pill vuln">${vf} vuln/finding</span>` : "") +
+      (vf ? `<span class="hud-pill vuln">${vf} vuln/finding${critHigh?` (${critHigh} crit/high)`:""}</span>` : "") +
       ((t.flags_submitted || t.flags_recorded) ? `<span class="hud-pill flag">🏁 ${t.flags_submitted}/${t.flags_submitted + t.flags_recorded}</span>` : "") +
+      workerPills +
       `</div></div>`;
   }).join("");
 }
@@ -1755,7 +1871,8 @@ function updateDvrLabel(){
   document.getElementById("live-txt").textContent = "replay";
   const idx = Math.min(dvrMilestones.length - 1, Math.max(0, Number(range.value)));
   const m = dvrMilestones[idx];
-  lbl.textContent = `[${idx + 1}/${dvrMilestones.length}] ${m.label}`;
+  const clockPart = m.ts && m.ts.includes("T") ? m.ts.slice(11, 19) + " · " : "";
+  lbl.textContent = `[${idx + 1}/${dvrMilestones.length}] ${clockPart}${m.label}`;
 }
 
 function applyDvrStep(idx){
@@ -1822,6 +1939,30 @@ document.getElementById("feed-filters").addEventListener("click", ev=>{
 
 document.getElementById("peek-select").onchange = () => refreshPeekNow();
 document.getElementById("peek-refresh").onclick = () => refreshPeekNow();
+document.getElementById("peek-follow").onclick = ()=>{
+  peekFollow = !peekFollow;
+  document.getElementById("peek-follow").classList.toggle("active", peekFollow);
+};
+document.getElementById("peek-copy").onclick = ()=>{
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(lastPeekRaw || "").then(()=>{
+      const b = document.getElementById("peek-copy");
+      b.textContent = "copied!";
+      setTimeout(()=>{ b.textContent = "copy"; }, 1100);
+    });
+  }
+};
+document.getElementById("btn-export-svg").onclick = ()=>{
+  const svgClone = document.getElementById("svg").cloneNode(true);
+  svgClone.setAttribute("viewBox", `${graphBounds.x} ${graphBounds.y} ${Math.max(400, graphBounds.w)} ${Math.max(300, graphBounds.h)}`);
+  svgClone.style.background = "#010102";
+  const blob = new Blob([new XMLSerializer().serializeToString(svgClone)], {type:"image/svg+xml;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (currentTargetCode ? `bane-${currentTargetCode}` : "bane-graph") + ".svg";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1500);
+};
 document.getElementById("btn-open-feed").onclick = () => openDrawerTab("activity");
 document.getElementById("btn-open-peek").onclick = () => openDrawerTab("peek");
 document.getElementById("d-close").onclick = clearSelection;
@@ -1831,12 +1972,28 @@ const searchInput = document.getElementById("search-input");
 const searchClear = document.getElementById("search-clear");
 searchInput.addEventListener("input", ()=>{
   filterQuery = searchInput.value.trim();
+  searchHitIdx = 0;
   searchClear.style.display = filterQuery ? "block" : "none";
   if(pinnedSelection) pinnedSelection = null;
   restoreHighlight();
 });
+searchInput.addEventListener("keydown", ev=>{
+  if(ev.key === "Enter" && searchHits.length){
+    ev.preventDefault();
+    if(ev.shiftKey) searchHitIdx = (searchHitIdx - 1 + searchHits.length) % searchHits.length;
+    else searchHitIdx = (searchHitIdx + 1) % searchHits.length;
+    const hit = searchHits[searchHitIdx];
+    const scEl = document.getElementById("search-count");
+    if(scEl) scEl.textContent = `${searchHitIdx + 1}/${searchHits.length}`;
+    if(hit.type === "fact") selectFact(hit.id, true);
+    else selectIntent(hit.id, true);
+  }
+});
 searchClear.onclick = ()=>{
-  searchInput.value = ""; filterQuery = ""; searchClear.style.display = "none";
+  searchInput.value = ""; filterQuery = ""; searchHits = []; searchHitIdx = 0;
+  searchClear.style.display = "none";
+  const scEl = document.getElementById("search-count");
+  if(scEl) scEl.textContent = "";
   restoreHighlight();
 };
 document.getElementById("focus-group").addEventListener("click", ev=>{
@@ -2007,6 +2164,17 @@ window.addEventListener("keydown", e=>{
   if(inInput) return;
   if(e.key === "/"){ e.preventDefault(); searchInput.focus(); searchInput.select(); }
   else if(e.key === "f" || e.key === "F"){ fit(); }
+  else if(e.key === "1" || e.key === "2" || e.key === "3"){
+    const m = {"1":"all","2":"frontier","3":"chains"}[e.key];
+    const btn = document.querySelector(`#focus-group [data-focus="${m}"]`);
+    if(btn) btn.click();
+  } else if(dvrOpen && e.key === " "){
+    e.preventDefault(); document.getElementById("dvr-play").click();
+  } else if(dvrOpen && e.key === "ArrowLeft"){
+    e.preventDefault(); document.getElementById("dvr-prev").click();
+  } else if(dvrOpen && e.key === "ArrowRight"){
+    e.preventDefault(); document.getElementById("dvr-next").click();
+  }
 });
 document.getElementById("btn-fit").onclick = fit;
 
