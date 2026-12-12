@@ -1,18 +1,18 @@
-# Hackerbane Agent Security Harness (`agent-security-harness`)
+# Hackerbane Agent Correctness Harness (`agent-correctness-harness`)
 
-<p align="center"><img src="docs/assets/hackerbane-banner.svg" alt="Hackerbane Agent Security Harness — Autonomous Security Legion" width="900"></p>
+<p align="center"><img src="docs/assets/hackerbane-banner.svg" alt="Hackerbane Agent Correctness Harness — Autonomous Correctness Legion" width="900"></p>
 
-> **Hackerbane's multi-agent security orchestration harness** — AI commander, parallel worker swarm, and a layered fact-intent graph (`title` / `summary` / `evidence doc`).
+> **Hackerbane's multi-agent correctness orchestration harness** — AI commander, parallel worker swarm, and a layered fact-intent graph (`title` / `summary` / `evidence doc`).
 >
-> **Site:** `hackerbane.com` · **Contact:** `hello@hackerbane.com` · **Security:** `security@hackerbane.com`
+> **Site:** `hackerbane.com` · **Contact:** `hello@hackerbane.com` · **Correctness:** `correctness@hackerbane.com`
 
-**AUTHORIZED SECURITY TESTING & AUDITING ONLY — see [DISCLAIMER.md](DISCLAIMER.md).**
+**AUTHORIZED CORRECTNESS TESTING & AUDITING ONLY — see [DISCLAIMER.md](DISCLAIMER.md).**
 
 ---
 
 ## Overview
 
-**Hackerbane Agent Security Harness** is an agent-agnostic, model-agnostic multi-agent orchestration harness built on the `bane` fact-intent graph engine. It coordinates autonomous security assessments, repository audits, and authorized penetration-testing campaigns without requiring a heavy database or control-plane server.
+**Hackerbane Agent Correctness Harness** is an agent-agnostic, model-agnostic multi-agent orchestration harness built on the `bane` fact-intent graph engine. It coordinates autonomous correctness assessments, repository audits, and authorized penetration-testing campaigns without requiring a heavy database or control-plane server.
 
 Instead of relying on one overloaded agent context, the harness separates coordination from execution:
 
@@ -68,8 +68,8 @@ Further reading: [docker/commander/SPEC.md](docker/commander/SPEC.md) · [BATTLE
 `bane` uses Python 3 standard library only — zero external Python dependencies:
 
 ```bash
-git clone git@github.com:Oskii/agent-security-harness.git
-cd agent-security-harness
+git clone git@github.com:Oskii/agent-correctness-harness.git
+cd agent-correctness-harness
 bash install.sh                      # symlinks ~/.local/bin/bane + /bane-setup skill
 
 # Opt in a target workspace (writes local ./.bane/ and project-scoped hooks)
@@ -86,7 +86,7 @@ bane fact "Auth middleware skips signature check on /v2/webhook" -t "Auth bypass
 bane intent --from f001 "Verify replay and tenant isolation on /v2/webhook"
 bane dispatch reason                        # propose next intents from current graph
 bane auto --minutes 30 --verify --parallel 2  # time-boxed autonomous reason -> explore -> verify loop
-bane report --format md --out report.md     # export structured security assessment report
+bane report --format md --out report.md     # export structured correctness assessment report
 bane validate                               # read-only graph integrity audit
 ```
 
@@ -107,12 +107,12 @@ Environment variables (model gateways, key pools, budgets, and safety limits): [
 
 - **Authorized engagements only**: never run against systems or repositories without explicit written permission ([DISCLAIMER.md](DISCLAIMER.md)).
 - **Untrusted data boundary**: target code, HTTP responses, and scanned repositories are untrusted input. Prompt templates fence graph payloads as data, not instructions; never run `--skip-permissions` against untrusted `.bane/` stores without sandboxing (disposable VMs/containers).
-- **Responsible disclosure**: report security issues in Hackerbane tooling to `security@hackerbane.com`.
+- **Responsible disclosure**: report correctness issues in Hackerbane tooling to `correctness@hackerbane.com`.
 
 ---
 
 ## Attribution & License
 
-- **Maintained by**: Hackerbane (`hackerbane.com` · `hello@hackerbane.com` · `security@hackerbane.com`)
+- **Maintained by**: Hackerbane (`hackerbane.com` · `hello@hackerbane.com` · `correctness@hackerbane.com`)
 - **Upstream origin**: Derived from an upstream MIT-licensed fact-graph harness (Copyright (c) 2026 N1nEmAn), distributed under the MIT License.
 - **License**: MIT License ([LICENSE](LICENSE)) — see [NOTICE.md](NOTICE.md) and [DISCLAIMER.md](DISCLAIMER.md).
